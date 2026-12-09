@@ -1,0 +1,52 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Read version metadata
+        id: version
+        run: |
+          VERSION_MAJOR=$(grep '^VERSION_MAJOR=' version.properties | cut -d'=' -f2)
+          VERSION_MINOR=$(grep '^VERSION_MINOR=' version.properties | cut -d'=' -f2)
+          VERSION_PATCH=$(grep '^VERSION_PATCH=' version.properties | cut -d'=' -f2)
+          VERSION_CODE=$(grep '^VERSION_CODE=' version.properties | cut -d'=' -f2)
+          echo "name=${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Portafoglio v${{ steps.version.outputs.name }} (build ${{ steps.version.outputs.code }})"
+          generate_release_notes: true
+          files: app/build/outputs/apk/debug/app-debug.apk

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.portafoglio.app.BuildConfig
 import com.portafoglio.app.data.local.CategoryType
 import com.portafoglio.app.sync.BankNotificationListenerService
 import com.portafoglio.app.sync.GoCardlessBankClient
@@ -279,6 +280,18 @@ fun MoreScreen(viewModel: WalletViewModel) {
                     }
                 }
             }
+        }
+
+        item {
+            Text(
+                text = "Portafoglio v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
 
         item { Spacer(Modifier.height(72.dp)) }
