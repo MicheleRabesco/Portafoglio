@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Portafoglio</string>
+    <string name="bank_notification_listener_label">Portafoglio Sync Bancario</string>
+</resources>

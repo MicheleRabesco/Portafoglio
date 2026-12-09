@@ -1,0 +1,464 @@
+package com.portafoglio.app.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.portafoglio.app.data.local.CategoryType
+import com.portafoglio.app.sync.BankNotificationListenerService
+import com.portafoglio.app.sync.GoCardlessBankClient
+import com.portafoglio.app.ui.WalletViewModel
+import com.portafoglio.app.ui.components.formatTime
+import com.portafoglio.app.ui.theme.ExpenseRed
+import com.portafoglio.app.ui.theme.ThemeMode
+import com.portafoglio.app.ui.theme.WalletTeal
+import kotlinx.coroutines.launch
+
+@Composable
+fun MoreScreen(viewModel: WalletViewModel) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    val themeMode by viewModel.themeMode.collectAsState()
+    val accounts by viewModel.accounts.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val isSyncing by viewModel.isSyncingBank.collectAsState()
+    val gcInstitutions by viewModel.gcInstitutions.collectAsState()
+    val notificationLogs by viewModel.notificationLogs.collectAsState()
+
+    var hasNotificationAccess by remember {
+        mutableStateOf(BankNotificationListenerService.isPermissionGranted(context))
+    }
+
+    // Aggiorna lo stato del permesso quando l'utente torna dalle Impostazioni Android
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationAccess = BankNotificationListenerService.isPermissionGranted(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    var secretId by remember { mutableStateOf(GoCardlessBankClient.getSecretId(context)) }
+    var secretKey by remember { mutableStateOf(GoCardlessBankClient.getSecretKey(context)) }
+    val activeReqId = GoCardlessBankClient.getActiveRequisitionId(context)
+    val activeInstName = GoCardlessBankClient.getActiveInstitutionName(context)
+
+    var showGcSetupDialog by remember { mutableStateOf(false) }
+    var showBankPicker by remember { mutableStateOf(false) }
+    var showImportCsvDialog by remember { mutableStateOf(false) }
+    var showCategoriesDialog by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text("Banche & Impostazioni", style = MaterialTheme.typography.headlineMedium)
+        }
+
+        // Card 1: Auto-Sync da Notifiche App Bancarie
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(WalletTeal.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = WalletTeal)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Sync Notifiche Bancarie", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (hasNotificationAccess)
+                                    "Permesso attivo. Le notifiche di Intesa, UniCredit, Revolut, Fineco, N26, PostePay, Google Wallet e Satispay aggiornano il saldo in automatico."
+                                else
+                                    "Attiva l'accesso alle notifiche per registrare spese ed entrate dalle notifiche delle tue app bancarie.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (hasNotificationAccess) "Gestisci Permesso Notifiche" else "Attiva Permesso Notifiche")
+                    }
+
+                    if (notificationLogs.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Ultime notifiche rilevate:", style = MaterialTheme.typography.labelMedium)
+                        notificationLogs.take(5).forEach { log ->
+                            Text(
+                                text = "• [${formatTime(log.timestamp)}] ${log.summary} → ${log.status}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 2: Collegamento Reale Open Banking PSD2 (GoCardless)
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E88E5).copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = Color(0xFF1E88E5))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Open Banking PSD2 (GoCardless)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (activeReqId.isNotBlank()) "Banca collegata: $activeInstName"
+                                else "Collega il tuo conto bancario reale tramite API PSD2 GoCardless (gratuito per uso personale).",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showGcSetupDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("1. API & Banca", fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = { viewModel.syncGoCardlessNow(context) },
+                            enabled = !isSyncing && activeReqId.isNotBlank(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            } else {
+                                Text("2. Sincronizza", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 3: Dati, Export CSV & Backup JSON
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Dati & Backup", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val csv = viewModel.exportCsv()
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Portafoglio Export CSV")
+                                        putExtra(Intent.EXTRA_TEXT, csv)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Esporta CSV"))
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Esporta CSV", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val json = viewModel.exportJson()
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Portafoglio Backup JSON")
+                                        putExtra(Intent.EXTRA_TEXT, json)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Backup JSON"))
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Backup JSON", fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showImportCsvDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Importa Movimenti da CSV")
+                    }
+                }
+            }
+        }
+
+        // Card 4: Tema & Categorie
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Aspetto", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                label = { Text(mode.labelIt) }
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCategoriesDialog = true }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Gestisci Categorie (${categories.size})", fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(72.dp)) }
+    }
+
+    // Dialog: Setup GoCardless API & Carica Banche
+    if (showGcSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { showGcSetupDialog = false },
+            title = { Text("Configura GoCardless PSD2") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Inserisci Secret ID e Secret Key dal tuo account gratuito su bankaccountdata.gocardless.com:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedTextField(
+                        value = secretId,
+                        onValueChange = { secretId = it },
+                        label = { Text("Secret ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = secretKey,
+                        onValueChange = { secretKey = it },
+                        label = { Text("Secret Key") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.loadGoCardlessInstitutions(context, secretId, secretKey)
+                    showGcSetupDialog = false
+                    showBankPicker = true
+                }) { Text("Carica Banche IT") }
+            },
+            dismissButton = { TextButton(onClick = { showGcSetupDialog = false }) { Text("Annulla") } }
+        )
+    }
+
+    // Dialog: Scegli Banca Reale da GoCardless
+    if (showBankPicker && gcInstitutions.isNotEmpty()) {
+        var filterText by remember { mutableStateOf("") }
+        val filtered = remember(gcInstitutions, filterText) {
+            if (filterText.isBlank()) gcInstitutions
+            else gcInstitutions.filter { it.name.contains(filterText, ignoreCase = true) }
+        }
+        AlertDialog(
+            onDismissRequest = { showBankPicker = false },
+            title = { Text("Scegli la tua Banca") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = filterText,
+                        onValueChange = { filterText = it },
+                        label = { Text("Cerca banca...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                        items(filtered) { inst ->
+                            ListItem(
+                                headlineContent = { Text(inst.name, fontWeight = FontWeight.Medium) },
+                                supportingContent = { if (inst.bic.isNotBlank()) Text("BIC: ${inst.bic}") },
+                                modifier = Modifier.clickable {
+                                    viewModel.startGoCardlessBankLink(context, inst) { consentUrl ->
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(consentUrl)))
+                                    }
+                                    showBankPicker = false
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showBankPicker = false }) { Text("Chiudi") } }
+        )
+    }
+
+    // Dialog: Importa CSV
+    if (showImportCsvDialog) {
+        var csvInput by remember { mutableStateOf("") }
+        var targetAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
+        AlertDialog(
+            onDismissRequest = { showImportCsvDialog = false },
+            title = { Text("Importa CSV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (accounts.isEmpty()) {
+                        Text("Crea prima un conto nella schermata Home.")
+                    } else {
+                        Text("Conto di destinazione:", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            accounts.take(3).forEach { acc ->
+                                FilterChip(
+                                    selected = targetAccountId == acc.id,
+                                    onClick = { targetAccountId = acc.id },
+                                    label = { Text(acc.name, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = csvInput,
+                            onValueChange = { csvInput = it },
+                            label = { Text("Incolla CSV (ID,Data,Tipo,ImportoEUR,...)") },
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = accounts.isNotEmpty() && csvInput.isNotBlank(),
+                    onClick = {
+                        viewModel.importCsv(csvInput, targetAccountId)
+                        showImportCsvDialog = false
+                    }
+                ) { Text("Importa") }
+            },
+            dismissButton = { TextButton(onClick = { showImportCsvDialog = false }) { Text("Annulla") } }
+        )
+    }
+
+    // Dialog: Gestisci Categorie
+    if (showCategoriesDialog) {
+        var catName by remember { mutableStateOf("") }
+        var catType by remember { mutableStateOf(CategoryType.EXPENSE) }
+        AlertDialog(
+            onDismissRequest = { showCategoriesDialog = false },
+            title = { Text("Categorie") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = catName,
+                            onValueChange = { catName = it },
+                            label = { Text("Nuova categoria") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            if (catName.isNotBlank()) {
+                                viewModel.saveCategory(catName, catType, "category", 0xFF00BFA5L)
+                                catName = ""
+                            }
+                        }) {
+                            Icon(Icons.Rounded.AddCircle, contentDescription = "Aggiungi", tint = WalletTeal)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = catType == CategoryType.EXPENSE, onClick = { catType = CategoryType.EXPENSE }, label = { Text("Spesa") })
+                        FilterChip(selected = catType == CategoryType.INCOME, onClick = { catType = CategoryType.INCOME }, label = { Text("Entrata") })
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                        items(categories, key = { it.id }) { c ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${c.name} (${if (c.type == CategoryType.EXPENSE) "Spesa" else "Entrata"})", fontSize = 13.sp)
+                                if (!c.isDefault) {
+                                    IconButton(onClick = { viewModel.deleteCategory(c) }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Elimina", tint = ExpenseRed, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCategoriesDialog = false }) { Text("Chiudi") } }
+        )
+    }
+}
