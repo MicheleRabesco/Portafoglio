@@ -131,6 +131,7 @@ fun AnalyticsScreen(viewModel: WalletViewModel) {
                 .sortedByDescending { it.amountCents }
         }
     }
+    val monthlyTrend = remember(transactions) { computeMonthlyTrend(transactions, monthsCount = 6) }
 
     LazyColumn(
         modifier = Modifier
@@ -173,7 +174,6 @@ fun AnalyticsScreen(viewModel: WalletViewModel) {
                     modifier = Modifier.weight(1f)
                 )
                 val net = totalIncome - totalExpense
-        val monthlyTrend = remember(transactions) { computeMonthlyTrend(transactions, monthsCount = 6) }
                 KpiCard(
                     title = "Netto",
                     value = if (hideBalances) "€ •••" else formatEuro(net, showPlusSign = true),
