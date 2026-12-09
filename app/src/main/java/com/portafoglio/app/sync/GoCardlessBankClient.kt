@@ -36,15 +36,22 @@ object GoCardlessBankClient {
     private const val KEY_REQUISITION_ID = "gc_requisition_id"
     private const val KEY_INSTITUTION_NAME = "gc_institution_name"
 
+    @Volatile
+    private var cachedPrefs: SharedPreferences? = null
+
     private fun prefs(context: Context): SharedPreferences {
-        val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-        return EncryptedSharedPreferences.create(
-            PREFS_NAME,
-            masterKeyAlias,
-            context.applicationContext,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        return cachedPrefs ?: synchronized(this) {
+            cachedPrefs ?: run {
+                val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+                EncryptedSharedPreferences.create(
+                    PREFS_NAME,
+                    masterKeyAlias,
+                    context.applicationContext,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                ).also { cachedPrefs = it }
+            }
+        }
     }
 
     fun saveCredentials(context: Context, secretId: String, secretKey: String) {
@@ -142,7 +149,7 @@ object GoCardlessBankClient {
                 val amountStr = balances.getJSONObject(0)
                     .getJSONObject("balanceAmount")
                     .getString("amount")
-                balanceCents = ((amountStr.toDoubleOrNull() ?: 0.0) * 100).toLong()
+                balanceCents = kotlin.math.round((amountStr.toDoubleOrNull() ?: 0.0) * 100.0).toLong()
             }
 
             val existing = repo.findAccountByBankPackage("gocardless:$gcAccountId")
@@ -173,7 +180,7 @@ object GoCardlessBankClient {
                     for (j in 0 until minOf(booked.length(), 20)) {
                         val tObj = booked.getJSONObject(j)
                         val amt = tObj.getJSONObject("transactionAmount").getString("amount").toDoubleOrNull() ?: continue
-                        val cents = kotlin.math.abs((amt * 100).toLong())
+                        val cents = kotlin.math.abs(kotlin.math.round(amt * 100.0).toLong())
                         if (cents == 0L) continue
                         val type = if (amt >= 0) TransactionType.INCOME else TransactionType.EXPENSE
                         val merchant = tObj.optString("creditorName")

@@ -7,6 +7,11 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
+fun parseEuroInputToCents(input: String): Long {
+    val value = input.trim().replace(",", ".").toDoubleOrNull() ?: 0.0
+    return kotlin.math.round(value * 100.0).toLong()
+}
+
 fun formatEuro(cents: Long, showPlusSign: Boolean = false): String {
     val format = NumberFormat.getCurrencyInstance(Locale.ITALY)
     val value = cents / 100.0
@@ -14,16 +19,22 @@ fun formatEuro(cents: Long, showPlusSign: Boolean = false): String {
     return if (showPlusSign && cents > 0) "+$formatted" else formatted
 }
 
-fun formatDateHeader(timestamp: Long): String {
-    val cal = Calendar.getInstance()
-    val todayCal = Calendar.getInstance()
-    cal.timeInMillis = timestamp
+fun formatDateHeader(timestamp: Long, nowMillis: Long = System.currentTimeMillis()): String {
+    val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+    val todayCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val yesterdayCal = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_YEAR, -1)
+    }
 
-    val sameYear = cal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR)
-    val dayDiff = todayCal.get(Calendar.DAY_OF_YEAR) - cal.get(Calendar.DAY_OF_YEAR)
+    val isToday = cal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR) &&
+        cal.get(Calendar.DAY_OF_YEAR) == todayCal.get(Calendar.DAY_OF_YEAR)
+    val isYesterday = cal.get(Calendar.YEAR) == yesterdayCal.get(Calendar.YEAR) &&
+        cal.get(Calendar.DAY_OF_YEAR) == yesterdayCal.get(Calendar.DAY_OF_YEAR)
+
     return when {
-        sameYear && dayDiff == 0 -> "Oggi"
-        sameYear && dayDiff == 1 -> "Ieri"
+        isToday -> "Oggi"
+        isYesterday -> "Ieri"
         else -> SimpleDateFormat("dd MMM yyyy", Locale.ITALIAN).format(Date(timestamp))
     }
 }

@@ -362,7 +362,11 @@ fun MoreScreen(viewModel: WalletViewModel) {
                                 supportingContent = { if (inst.bic.isNotBlank()) Text("BIC: ${inst.bic}") },
                                 modifier = Modifier.clickable {
                                     viewModel.startGoCardlessBankLink(context, inst) { consentUrl ->
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(consentUrl)))
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(consentUrl)))
+                                        }.onFailure {
+                                            viewModel.showMessage("Nessun browser disponibile per aprire il link di consenso")
+                                        }
                                     }
                                     showBankPicker = false
                                 }

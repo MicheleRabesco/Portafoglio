@@ -22,6 +22,7 @@ import com.portafoglio.app.data.local.*
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.components.formatEuro
 import com.portafoglio.app.ui.components.formatShortDate
+import com.portafoglio.app.ui.components.parseEuroInputToCents
 import com.portafoglio.app.ui.theme.ExpenseRed
 import com.portafoglio.app.ui.theme.IncomeGreen
 import com.portafoglio.app.ui.theme.WalletTeal
@@ -74,6 +75,17 @@ private fun BudgetsTab(viewModel: WalletViewModel) {
             set(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val weekStart = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
 
@@ -94,10 +106,11 @@ private fun BudgetsTab(viewModel: WalletViewModel) {
         }
 
         items(budgets, key = { it.id }) { budget ->
+            val periodStart = if (budget.period == BudgetPeriod.WEEKLY) weekStart else monthStart
             val spent = transactions
                 .filter {
                     it.type == TransactionType.EXPENSE &&
-                        it.timestamp >= monthStart &&
+                        it.timestamp >= periodStart &&
                         (budget.categoryId == null || it.categoryId == budget.categoryId)
                 }
                 .sumOf { it.amountCents }
@@ -194,7 +207,7 @@ private fun BudgetsTab(viewModel: WalletViewModel) {
             },
             confirmButton = {
                 Button(onClick = {
-                    val cents = ((limitText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+                    val cents = parseEuroInputToCents(limitText)
                     if (name.isNotBlank() && cents > 0) {
                         viewModel.saveBudget(name, selectedCatId, cents, BudgetPeriod.MONTHLY, 0xFF00BFA5L)
                         showAddBudget = false
@@ -291,23 +304,26 @@ private fun PlannedPaymentsTab(viewModel: WalletViewModel) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    val cents = ((amountText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
-                    val accId = accounts.firstOrNull()?.id ?: 1L
-                    val catId = categories.firstOrNull()?.id ?: 1L
-                    if (title.isNotBlank() && cents > 0) {
-                        viewModel.savePlannedPayment(
-                            title = title,
-                            type = type,
-                            amountCents = cents,
-                            accountId = accId,
-                            categoryId = catId,
-                            frequency = PaymentFrequency.MONTHLY,
-                            nextDueDate = System.currentTimeMillis() + 7 * 86_400_000L
-                        )
-                        showAddDialog = false
+                Button(
+                    enabled = accounts.isNotEmpty(),
+                    onClick = {
+                        val cents = parseEuroInputToCents(amountText)
+                        val accId = accounts.firstOrNull()?.id ?: return@Button
+                        val catId = categories.firstOrNull()?.id ?: 1L
+                        if (title.isNotBlank() && cents > 0) {
+                            viewModel.savePlannedPayment(
+                                title = title,
+                                type = type,
+                                amountCents = cents,
+                                accountId = accId,
+                                categoryId = catId,
+                                frequency = PaymentFrequency.MONTHLY,
+                                nextDueDate = System.currentTimeMillis() + 7 * 86_400_000L
+                            )
+                            showAddDialog = false
+                        }
                     }
-                }) { Text("Salva") }
+                ) { Text("Salva") }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Annulla") } }
         )
@@ -452,7 +468,7 @@ private fun GoalsAndDebtsTab(viewModel: WalletViewModel) {
             },
             confirmButton = {
                 Button(onClick = {
-                    val cents = ((targetText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+                    val cents = parseEuroInputToCents(targetText)
                     if (name.isNotBlank() && cents > 0) {
                         viewModel.saveGoal(name, cents, 0L, 0xFF00BFA5L)
                         showAddGoal = false
@@ -479,7 +495,7 @@ private fun GoalsAndDebtsTab(viewModel: WalletViewModel) {
             },
             confirmButton = {
                 Button(onClick = {
-                    val cents = ((amountText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+                    val cents = parseEuroInputToCents(amountText)
                     if (cents > 0) {
                         viewModel.addFundsToGoal(goal, cents)
                         goalForFunds = null
@@ -517,7 +533,7 @@ private fun GoalsAndDebtsTab(viewModel: WalletViewModel) {
             },
             confirmButton = {
                 Button(onClick = {
-                    val cents = ((amountText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+                    val cents = parseEuroInputToCents(amountText)
                     if (person.isNotBlank() && cents > 0) {
                         viewModel.saveDebt(person, type, cents, note)
                         showAddDebt = false

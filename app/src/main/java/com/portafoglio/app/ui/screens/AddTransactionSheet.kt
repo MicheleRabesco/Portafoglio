@@ -32,6 +32,7 @@ import com.portafoglio.app.data.local.*
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.components.formatDateHeader
 import com.portafoglio.app.ui.components.iconForName
+import com.portafoglio.app.ui.components.parseEuroInputToCents
 import com.portafoglio.app.ui.theme.ExpenseRed
 import com.portafoglio.app.ui.theme.IncomeGreen
 import com.portafoglio.app.ui.theme.TransferBlue
@@ -90,9 +91,15 @@ fun AddTransactionSheet(
         TransactionType.TRANSFER -> TransferBlue
     }
 
-    val parsedCents = ((amountText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+    val parsedCents = parseEuroInputToCents(amountText)
     val canSave = parsedCents > 0L && selectedAccountId > 0L &&
         (txType != TransactionType.TRANSFER || (selectedToAccountId != null && selectedToAccountId != selectedAccountId))
+
+    LaunchedEffect(selectedAccountId, accounts) {
+        if (selectedToAccountId == selectedAccountId || accounts.none { it.id == selectedToAccountId }) {
+            selectedToAccountId = accounts.firstOrNull { it.id != selectedAccountId }?.id
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

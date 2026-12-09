@@ -226,11 +226,12 @@ class WalletRepository(private val db: WalletDatabase) {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ITALY)
 
         db.withTransaction {
+            val delimiter = if (lines.first().contains(';')) ';' else ','
             for (line in lines.drop(1)) {
-                val cols = line.split(",", ";")
+                val cols = line.split(delimiter)
                 if (cols.size < 4) continue
                 val amountRaw = cols.getOrNull(3)?.trim()?.replace(",", ".")?.toDoubleOrNull() ?: continue
-                val amountCents = kotlin.math.abs((amountRaw * 100).toLong())
+                val amountCents = kotlin.math.abs(kotlin.math.round(amountRaw * 100.0).toLong())
                 if (amountCents == 0L) continue
 
                 val typeStr = cols.getOrNull(2)?.trim()?.uppercase() ?: "EXPENSE"

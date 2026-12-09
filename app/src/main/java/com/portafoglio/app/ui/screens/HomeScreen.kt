@@ -62,6 +62,7 @@ fun HomeScreen(
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
 
@@ -698,7 +699,7 @@ private fun AccountEditorDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val cents = ((balanceText.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+                    val cents = parseEuroInputToCents(balanceText)
                     if (name.isNotBlank()) onSave(name, selectedType, cents, selectedColor, bankPackage)
                 }
             ) { Text("Salva") }

@@ -1,8 +1,11 @@
 package com.portafoglio.app.sync
 
 import com.portafoglio.app.data.local.TransactionType
+import com.portafoglio.app.ui.components.formatDateHeader
+import com.portafoglio.app.ui.components.parseEuroInputToCents
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.Calendar
 
 class BankNotificationParserTest {
 
@@ -118,5 +121,26 @@ class BankNotificationParserTest {
         assertEquals(125075L, BankNotificationParser.parseEuroAmountToCents("1,250.75"))
         assertEquals(5000L, BankNotificationParser.parseEuroAmountToCents("50"))
         assertNull(BankNotificationParser.parseEuroAmountToCents(""))
+    }
+
+    @Test
+    fun `parseEuroInputToCents rounds floating point values accurately`() {
+        assertEquals(1999L, parseEuroInputToCents("19.99"))
+        assertEquals(1999L, parseEuroInputToCents("19,99"))
+        assertEquals(0L, parseEuroInputToCents("abc"))
+    }
+
+    @Test
+    fun `formatDateHeader handles year boundary for yesterday`() {
+        val jan1 = Calendar.getInstance().apply {
+            set(2026, Calendar.JANUARY, 1, 10, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val dec31 = Calendar.getInstance().apply {
+            set(2025, Calendar.DECEMBER, 31, 22, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("Oggi", formatDateHeader(jan1, nowMillis = jan1))
+        assertEquals("Ieri", formatDateHeader(dec31, nowMillis = jan1))
     }
 }
