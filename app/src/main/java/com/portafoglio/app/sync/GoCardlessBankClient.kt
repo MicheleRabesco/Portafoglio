@@ -1,6 +1,9 @@
 package com.portafoglio.app.sync
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKeys
 import com.portafoglio.app.data.local.AccountEntity
 import com.portafoglio.app.data.local.AccountType
 import com.portafoglio.app.data.local.TransactionEntity
@@ -27,33 +30,44 @@ data class GoCardlessInstitution(
 object GoCardlessBankClient {
 
     private const val BASE_URL = "https://bankaccountdata.gocardless.com/api/v2"
-    private const val PREFS_NAME = "portafoglio_bank_prefs"
+    private const val PREFS_NAME = "portafoglio_bank_prefs_encrypted"
     private const val KEY_SECRET_ID = "gc_secret_id"
     private const val KEY_SECRET_KEY = "gc_secret_key"
     private const val KEY_REQUISITION_ID = "gc_requisition_id"
     private const val KEY_INSTITUTION_NAME = "gc_institution_name"
 
+    private fun prefs(context: Context): SharedPreferences {
+        val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+        return EncryptedSharedPreferences.create(
+            PREFS_NAME,
+            masterKeyAlias,
+            context.applicationContext,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
     fun saveCredentials(context: Context, secretId: String, secretKey: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        prefs(context).edit()
             .putString(KEY_SECRET_ID, secretId.trim())
             .putString(KEY_SECRET_KEY, secretKey.trim())
             .apply()
     }
 
     fun getSecretId(context: Context): String =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_SECRET_ID, "") ?: ""
+        prefs(context).getString(KEY_SECRET_ID, "") ?: ""
 
     fun getSecretKey(context: Context): String =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_SECRET_KEY, "") ?: ""
+        prefs(context).getString(KEY_SECRET_KEY, "") ?: ""
 
     fun getActiveRequisitionId(context: Context): String =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_REQUISITION_ID, "") ?: ""
+        prefs(context).getString(KEY_REQUISITION_ID, "") ?: ""
 
     fun getActiveInstitutionName(context: Context): String =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_INSTITUTION_NAME, "") ?: ""
+        prefs(context).getString(KEY_INSTITUTION_NAME, "") ?: ""
 
     private fun saveRequisition(context: Context, reqId: String, institutionName: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        prefs(context).edit()
             .putString(KEY_REQUISITION_ID, reqId)
             .putString(KEY_INSTITUTION_NAME, institutionName)
             .apply()
@@ -91,7 +105,7 @@ object GoCardlessBankClient {
         institution: GoCardlessInstitution
     ): String = withContext(Dispatchers.IO) {
         val body = JSONObject().apply {
-            put("redirect", "https://portafoglio.app/callback")
+            put("redirect", "portafoglio://callback")
             put("institution_id", institution.id)
             put("user_language", "IT")
         }.toString()

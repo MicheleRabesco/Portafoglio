@@ -7,6 +7,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 ## [Unreleased]
 
 ### Added
+- Sicurezza: cifratura delle credenziali GoCardless con `EncryptedSharedPreferences` (`androidx.security:security-crypto`) e disabilitazione del backup automatico in `AndroidManifest.xml`.
+- Deep link `portafoglio://callback` su `MainActivity` per riaprire automaticamente l'app e sincronizzare dopo il consenso bancario GoCardless.
+- Esportazione dello schema Room (`exportSchema = true` in `app/schemas`) per gestire le migrazioni future.
+- Ottimizzazione release con R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) e regole in `proguard-rules.pro`.
+- Workflow CI `.github/workflows/ci.yml` (test unitari e lint su push/PR) e nuovi test unitari in `BankNotificationParserTest`.
 - Gestione centralizzata del versioning in `version.properties` (`VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH`, `VERSION_CODE`).
 - Task Gradle di versioning in `gradle/versioning.gradle.kts` (`printVersion`, `bumpPatch`, `bumpMinor`, `bumpMajor`).
 - Visualizzazione della versione dell'app (`BuildConfig.VERSION_NAME` e `BuildConfig.VERSION_CODE`) nella schermata Impostazioni.

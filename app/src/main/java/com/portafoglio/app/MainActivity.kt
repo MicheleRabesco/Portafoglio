@@ -1,5 +1,6 @@
 package com.portafoglio.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,9 +34,12 @@ private enum class NavTab(val route: String, val label: String, val icon: ImageV
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingBankCallback = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleBankCallbackIntent(intent)
         val app = application as PortafoglioApplication
 
         setContent {
@@ -52,6 +56,14 @@ class MainActivity : ComponentActivity() {
                 statusMessage?.let { msg ->
                     snackbarHostState.showSnackbar(msg)
                     viewModel.clearStatusMessage()
+                }
+            }
+
+            val shouldSyncBankCallback by pendingBankCallback
+            LaunchedEffect(shouldSyncBankCallback) {
+                if (shouldSyncBankCallback) {
+                    pendingBankCallback.value = false
+                    viewModel.syncGoCardlessNow(this@MainActivity)
                 }
             }
 
@@ -132,6 +144,19 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleBankCallbackIntent(intent)
+    }
+
+    private fun handleBankCallbackIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "portafoglio" && data.host == "callback") {
+            pendingBankCallback.value = true
         }
     }
 }

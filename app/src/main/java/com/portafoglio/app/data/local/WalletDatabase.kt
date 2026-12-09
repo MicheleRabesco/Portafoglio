@@ -42,7 +42,7 @@ class WalletTypeConverters {
         DebtEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 @TypeConverters(WalletTypeConverters::class)
 abstract class WalletDatabase : RoomDatabase() {
