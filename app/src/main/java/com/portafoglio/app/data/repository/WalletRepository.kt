@@ -38,6 +38,16 @@ class WalletRepository(private val db: WalletDatabase) {
         return transactionDao.insert(tx)
     }
 
+    suspend fun existsByExternalId(externalId: String): Boolean {
+        return transactionDao.existsByExternalId(externalId)
+    }
+
+    suspend fun existsRecentSimilar(type: TransactionType, amountCents: Long, minTimestamp: Long): Boolean {
+        return transactionDao.existsRecentSimilar(type, amountCents, minTimestamp)
+    }
+
+    suspend fun getPlannedPaymentsOnce(): List<PlannedPaymentEntity> = plannedPaymentDao.getAllOnce()
+
     suspend fun updateTransaction(oldTx: TransactionEntity, newTx: TransactionEntity) {
         db.withTransaction {
             applyBalanceEffect(oldTx, sign = -1)
@@ -88,7 +98,7 @@ class WalletRepository(private val db: WalletDatabase) {
     suspend fun savePlannedPayment(payment: PlannedPaymentEntity): Long = plannedPaymentDao.insert(payment)
     suspend fun deletePlannedPayment(payment: PlannedPaymentEntity) = plannedPaymentDao.delete(payment)
 
-    suspend fun executePlannedPayment(payment: PlannedPaymentEntity) {
+    suspend fun executePlannedPayment(payment: PlannedPaymentEntity, nowMillis: Long = System.currentTimeMillis()) {
         db.withTransaction {
             val tx = TransactionEntity(
                 type = payment.type,
@@ -97,17 +107,19 @@ class WalletRepository(private val db: WalletDatabase) {
                 categoryId = payment.categoryId,
                 note = payment.title,
                 merchant = payment.title,
-                timestamp = System.currentTimeMillis()
+                timestamp = nowMillis
             )
             transactionDao.insert(tx)
             applyBalanceEffect(tx, sign = 1)
 
             val cal = Calendar.getInstance().apply { timeInMillis = payment.nextDueDate }
-            when (payment.frequency) {
-                PaymentFrequency.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
-                PaymentFrequency.MONTHLY -> cal.add(Calendar.MONTH, 1)
-                PaymentFrequency.YEARLY -> cal.add(Calendar.YEAR, 1)
-            }
+            do {
+                when (payment.frequency) {
+                    PaymentFrequency.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
+                    PaymentFrequency.MONTHLY -> cal.add(Calendar.MONTH, 1)
+                    PaymentFrequency.YEARLY -> cal.add(Calendar.YEAR, 1)
+                }
+            } while (cal.timeInMillis <= nowMillis)
             plannedPaymentDao.update(payment.copy(nextDueDate = cal.timeInMillis))
         }
     }
@@ -216,7 +228,162 @@ class WalletRepository(private val db: WalletDatabase) {
             })
         }
         root.put("transactions", txArr)
+
+        val budgetArr = JSONArray()
+        budgetDao.getAllOnce().forEach { b ->
+            budgetArr.put(JSONObject().apply {
+                put("name", b.name)
+                put("categoryId", b.categoryId ?: JSONObject.NULL)
+                put("limitCents", b.limitCents)
+                put("period", b.period.name)
+                put("colorHex", b.colorHex)
+            })
+        }
+        root.put("budgets", budgetArr)
+
+        val goalArr = JSONArray()
+        goalDao.getAllOnce().forEach { g ->
+            goalArr.put(JSONObject().apply {
+                put("name", g.name)
+                put("targetCents", g.targetCents)
+                put("savedCents", g.savedCents)
+                put("targetDate", g.targetDate ?: JSONObject.NULL)
+                put("colorHex", g.colorHex)
+                put("iconName", g.iconName)
+            })
+        }
+        root.put("goals", goalArr)
+
+        val debtArr = JSONArray()
+        debtDao.getAllOnce().forEach { d ->
+            debtArr.put(JSONObject().apply {
+                put("personName", d.personName)
+                put("type", d.type.name)
+                put("amountCents", d.amountCents)
+                put("note", d.note)
+                put("dueDate", d.dueDate ?: JSONObject.NULL)
+                put("isSettled", d.isSettled)
+                put("createdAt", d.createdAt)
+            })
+        }
+        root.put("debts", debtArr)
+
         return root.toString(2)
+    }
+
+    suspend fun importBackupJson(jsonContent: String): Int {
+        val root = JSONObject(jsonContent)
+        var restored = 0
+        db.withTransaction {
+            val accIdMap = mutableMapOf<Long, Long>()
+            val accArr = root.optJSONArray("accounts")
+            if (accArr != null) {
+                for (i in 0 until accArr.length()) {
+                    val o = accArr.getJSONObject(i)
+                    val oldId = o.optLong("id", 0L)
+                    val type = runCatching { AccountType.valueOf(o.getString("type")) }.getOrDefault(AccountType.BANK)
+                    val newId = accountDao.insert(
+                        AccountEntity(
+                            name = o.getString("name"),
+                            type = type,
+                            balanceCents = o.getLong("balanceCents"),
+                            currency = o.optString("currency", "EUR"),
+                            colorHex = o.optLong("colorHex", 0xFF00BFA5),
+                            iconName = o.optString("iconName", "account_balance"),
+                            bankPackageName = o.optString("bankPackageName").takeIf { it.isNotBlank() && it != "null" },
+                            bankName = o.optString("bankName").takeIf { it.isNotBlank() && it != "null" }
+                        )
+                    )
+                    if (oldId > 0L) accIdMap[oldId] = newId
+                    restored++
+                }
+            }
+
+            val fallbackAccountId = accIdMap.values.firstOrNull() ?: accountDao.getAllOnce().firstOrNull()?.id
+            val txArr = root.optJSONArray("transactions")
+            if (txArr != null && fallbackAccountId != null) {
+                for (i in 0 until txArr.length()) {
+                    val o = txArr.getJSONObject(i)
+                    val type = runCatching { TransactionType.valueOf(o.getString("type")) }.getOrDefault(TransactionType.EXPENSE)
+                    val oldAccId = o.optLong("accountId", 0L)
+                    val mappedAccId = accIdMap[oldAccId] ?: fallbackAccountId
+                    val oldToAccId = if (o.isNull("toAccountId")) null else o.optLong("toAccountId")
+                    val mappedToAccId = oldToAccId?.let { accIdMap[it] ?: it }
+                    val catId = if (o.isNull("categoryId")) null else o.optLong("categoryId")
+                    transactionDao.insert(
+                        TransactionEntity(
+                            type = type,
+                            amountCents = o.getLong("amountCents"),
+                            accountId = mappedAccId,
+                            toAccountId = mappedToAccId,
+                            categoryId = catId,
+                            note = o.optString("note", ""),
+                            merchant = o.optString("merchant", ""),
+                            timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+                            isAutoSynced = o.optBoolean("isAutoSynced", false)
+                        )
+                    )
+                    restored++
+                }
+            }
+
+            val budgetArr = root.optJSONArray("budgets")
+            if (budgetArr != null) {
+                for (i in 0 until budgetArr.length()) {
+                    val o = budgetArr.getJSONObject(i)
+                    val period = runCatching { BudgetPeriod.valueOf(o.optString("period", "MONTHLY")) }.getOrDefault(BudgetPeriod.MONTHLY)
+                    budgetDao.insert(
+                        BudgetEntity(
+                            name = o.getString("name"),
+                            categoryId = if (o.isNull("categoryId")) null else o.optLong("categoryId"),
+                            limitCents = o.getLong("limitCents"),
+                            period = period,
+                            colorHex = o.optLong("colorHex", 0xFF00BFA5)
+                        )
+                    )
+                    restored++
+                }
+            }
+
+            val goalArr = root.optJSONArray("goals")
+            if (goalArr != null) {
+                for (i in 0 until goalArr.length()) {
+                    val o = goalArr.getJSONObject(i)
+                    goalDao.insert(
+                        GoalEntity(
+                            name = o.getString("name"),
+                            targetCents = o.getLong("targetCents"),
+                            savedCents = o.optLong("savedCents", 0L),
+                            targetDate = if (o.isNull("targetDate")) null else o.optLong("targetDate"),
+                            colorHex = o.optLong("colorHex", 0xFF00BFA5),
+                            iconName = o.optString("iconName", "savings")
+                        )
+                    )
+                    restored++
+                }
+            }
+
+            val debtArr = root.optJSONArray("debts")
+            if (debtArr != null) {
+                for (i in 0 until debtArr.length()) {
+                    val o = debtArr.getJSONObject(i)
+                    val type = runCatching { DebtType.valueOf(o.optString("type", "LENT")) }.getOrDefault(DebtType.LENT)
+                    debtDao.insert(
+                        DebtEntity(
+                            personName = o.getString("personName"),
+                            type = type,
+                            amountCents = o.getLong("amountCents"),
+                            note = o.optString("note", ""),
+                            dueDate = if (o.isNull("dueDate")) null else o.optLong("dueDate"),
+                            isSettled = o.optBoolean("isSettled", false),
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                    restored++
+                }
+            }
+        }
+        return restored
     }
 
     suspend fun importCsvTransactions(csvContent: String, targetAccountId: Long): Int {

@@ -176,6 +176,7 @@ private fun BudgetsTab(viewModel: WalletViewModel) {
     if (showAddBudget) {
         var name by remember { mutableStateOf("") }
         var limitText by remember { mutableStateOf("") }
+        var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTHLY) }
         val expenseCats = categories.filter { it.type == CategoryType.EXPENSE }
         var selectedCatId by remember { mutableStateOf<Long?>(null) }
 
@@ -188,10 +189,20 @@ private fun BudgetsTab(viewModel: WalletViewModel) {
                     OutlinedTextField(
                         value = limitText,
                         onValueChange = { limitText = it },
-                        label = { Text("Limite mensile (€)") },
+                        label = { Text("Limite (€)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
+                    Text("Periodo:", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BudgetPeriod.entries.forEach { period ->
+                            FilterChip(
+                                selected = selectedPeriod == period,
+                                onClick = { selectedPeriod = period },
+                                label = { Text(period.labelIt, fontSize = 12.sp) }
+                            )
+                        }
+                    }
                     Text("Categoria (opzionale):", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = selectedCatId == null, onClick = { selectedCatId = null }, label = { Text("Tutte", fontSize = 11.sp) })
@@ -209,7 +220,7 @@ private fun BudgetsTab(viewModel: WalletViewModel) {
                 Button(onClick = {
                     val cents = parseEuroInputToCents(limitText)
                     if (name.isNotBlank() && cents > 0) {
-                        viewModel.saveBudget(name, selectedCatId, cents, BudgetPeriod.MONTHLY, 0xFF00BFA5L)
+                        viewModel.saveBudget(name, selectedCatId, cents, selectedPeriod, 0xFF00BFA5L)
                         showAddBudget = false
                     }
                 }) { Text("Salva") }
@@ -284,11 +295,20 @@ private fun PlannedPaymentsTab(viewModel: WalletViewModel) {
         var title by remember { mutableStateOf("") }
         var amountText by remember { mutableStateOf("") }
         var type by remember { mutableStateOf(TransactionType.EXPENSE) }
+        var frequency by remember { mutableStateOf(PaymentFrequency.MONTHLY) }
+        var selectedAccId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
+        val relevantCats = remember(categories, type) {
+            val target = if (type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+            categories.filter { it.type == target }
+        }
+        var selectedCatId by remember(relevantCats) { mutableStateOf(relevantCats.firstOrNull()?.id ?: 1L) }
+        var autoCreate by remember { mutableStateOf(false) }
+
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             title = { Text("Nuovo Pagamento Pianificato") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo (es. Netflix, Affitto)") }, singleLine = true)
                     OutlinedTextField(
                         value = amountText,
@@ -301,6 +321,48 @@ private fun PlannedPaymentsTab(viewModel: WalletViewModel) {
                         FilterChip(selected = type == TransactionType.EXPENSE, onClick = { type = TransactionType.EXPENSE }, label = { Text("Spesa") })
                         FilterChip(selected = type == TransactionType.INCOME, onClick = { type = TransactionType.INCOME }, label = { Text("Entrata") })
                     }
+                    Text("Frequenza:", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PaymentFrequency.entries.forEach { freq ->
+                            FilterChip(
+                                selected = frequency == freq,
+                                onClick = { frequency = freq },
+                                label = { Text(freq.labelIt.removePrefix("Ogni ").replaceFirstChar { it.uppercase() }, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    if (accounts.isNotEmpty()) {
+                        Text("Conto:", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            accounts.take(3).forEach { acc ->
+                                FilterChip(
+                                    selected = selectedAccId == acc.id,
+                                    onClick = { selectedAccId = acc.id },
+                                    label = { Text(acc.name, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                    if (relevantCats.isNotEmpty()) {
+                        Text("Categoria:", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            relevantCats.take(3).forEach { cat ->
+                                FilterChip(
+                                    selected = selectedCatId == cat.id,
+                                    onClick = { selectedCatId = cat.id },
+                                    label = { Text(cat.name.split(" ").first(), fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Registra automaticamente", fontSize = 13.sp)
+                        Switch(checked = autoCreate, onCheckedChange = { autoCreate = it })
+                    }
                 }
             },
             confirmButton = {
@@ -308,17 +370,16 @@ private fun PlannedPaymentsTab(viewModel: WalletViewModel) {
                     enabled = accounts.isNotEmpty(),
                     onClick = {
                         val cents = parseEuroInputToCents(amountText)
-                        val accId = accounts.firstOrNull()?.id ?: return@Button
-                        val catId = categories.firstOrNull()?.id ?: 1L
-                        if (title.isNotBlank() && cents > 0) {
+                        if (title.isNotBlank() && cents > 0 && selectedAccId > 0L) {
                             viewModel.savePlannedPayment(
                                 title = title,
                                 type = type,
                                 amountCents = cents,
-                                accountId = accId,
-                                categoryId = catId,
-                                frequency = PaymentFrequency.MONTHLY,
-                                nextDueDate = System.currentTimeMillis() + 7 * 86_400_000L
+                                accountId = selectedAccId,
+                                categoryId = selectedCatId,
+                                frequency = frequency,
+                                nextDueDate = System.currentTimeMillis() + 7 * 86_400_000L,
+                                autoCreate = autoCreate
                             )
                             showAddDialog = false
                         }

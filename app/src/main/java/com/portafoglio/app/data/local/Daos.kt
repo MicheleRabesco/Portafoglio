@@ -70,6 +70,12 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: Long): TransactionEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE externalId = :externalId)")
+    suspend fun existsByExternalId(externalId: String): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE type = :type AND amountCents = :amountCents AND timestamp >= :minTimestamp)")
+    suspend fun existsRecentSimilar(type: TransactionType, amountCents: Long, minTimestamp: Long): Boolean
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(tx: TransactionEntity): Long
 
@@ -88,6 +94,9 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets ORDER BY id ASC")
     fun observeAll(): Flow<List<BudgetEntity>>
 
+    @Query("SELECT * FROM budgets ORDER BY id ASC")
+    suspend fun getAllOnce(): List<BudgetEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(budget: BudgetEntity): Long
 
@@ -102,6 +111,9 @@ interface BudgetDao {
 interface PlannedPaymentDao {
     @Query("SELECT * FROM planned_payments ORDER BY nextDueDate ASC")
     fun observeAll(): Flow<List<PlannedPaymentEntity>>
+
+    @Query("SELECT * FROM planned_payments ORDER BY nextDueDate ASC")
+    suspend fun getAllOnce(): List<PlannedPaymentEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(payment: PlannedPaymentEntity): Long
@@ -118,6 +130,9 @@ interface GoalDao {
     @Query("SELECT * FROM goals ORDER BY id ASC")
     fun observeAll(): Flow<List<GoalEntity>>
 
+    @Query("SELECT * FROM goals ORDER BY id ASC")
+    suspend fun getAllOnce(): List<GoalEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(goal: GoalEntity): Long
 
@@ -132,6 +147,9 @@ interface GoalDao {
 interface DebtDao {
     @Query("SELECT * FROM debts ORDER BY isSettled ASC, createdAt DESC")
     fun observeAll(): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debts ORDER BY isSettled ASC, createdAt DESC")
+    suspend fun getAllOnce(): List<DebtEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(debt: DebtEntity): Long

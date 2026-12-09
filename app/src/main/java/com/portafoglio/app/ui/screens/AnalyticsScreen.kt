@@ -21,12 +21,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.portafoglio.app.data.local.CategoryEntity
+import com.portafoglio.app.data.local.TransactionEntity
 import com.portafoglio.app.data.local.TransactionType
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.components.formatEuro
 import com.portafoglio.app.ui.theme.ExpenseRed
 import com.portafoglio.app.ui.theme.IncomeGreen
 import com.portafoglio.app.ui.theme.WalletTeal
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 private enum class AnalyticsPeriod(val label: String, val daysBack: Int?) {
     WEEK("7 Giorni", 7),
@@ -42,6 +47,42 @@ private data class CategorySlice(
     val color: Color,
     val percentage: Float
 )
+
+data class MonthlyTrendPoint(
+    val label: String,
+    val incomeCents: Long,
+    val expenseCents: Long
+)
+
+fun computeMonthlyTrend(
+    transactions: List<TransactionEntity>,
+    monthsCount: Int = 6,
+    nowMillis: Long = System.currentTimeMillis()
+): List<MonthlyTrendPoint> {
+    val sdf = SimpleDateFormat("MMM", Locale.ITALIAN)
+    val result = mutableListOf<MonthlyTrendPoint>()
+    for (offset in (monthsCount - 1) downTo 0) {
+        val startCal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.MONTH, -offset)
+        }
+        val endCal = (startCal.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+        val startMs = startCal.timeInMillis
+        val endMs = endCal.timeInMillis
+
+        val monthTxs = transactions.filter { it.timestamp in startMs until endMs }
+        val income = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountCents }
+        val expense = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountCents }
+        val label = sdf.format(Date(startMs)).replaceFirstChar { it.uppercase() }
+        result.add(MonthlyTrendPoint(label = label, incomeCents = income, expenseCents = expense))
+    }
+    return result
+}
 
 @Composable
 fun AnalyticsScreen(viewModel: WalletViewModel) {
@@ -132,6 +173,7 @@ fun AnalyticsScreen(viewModel: WalletViewModel) {
                     modifier = Modifier.weight(1f)
                 )
                 val net = totalIncome - totalExpense
+        val monthlyTrend = remember(transactions) { computeMonthlyTrend(transactions, monthsCount = 6) }
                 KpiCard(
                     title = "Netto",
                     value = if (hideBalances) "€ •••" else formatEuro(net, showPlusSign = true),
@@ -255,7 +297,88 @@ fun AnalyticsScreen(viewModel: WalletViewModel) {
             }
         }
 
+        item {
+            MonthlyTrendCard(trend = monthlyTrend, hideBalances = hideBalances)
+        }
+
         item { Spacer(Modifier.height(72.dp)) }
+    }
+}
+
+@Composable
+private fun MonthlyTrendCard(trend: List<MonthlyTrendPoint>, hideBalances: Boolean) {
+    val maxVal = trend.maxOfOrNull { maxOf(it.incomeCents, it.expenseCents) }?.coerceAtLeast(1L) ?: 1L
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Trend Ultimi 6 Mesi", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(IncomeGreen))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Entrate", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(ExpenseRed))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Spese", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+            ) {
+                val groupWidth = size.width / trend.size.coerceAtLeast(1)
+                val barWidth = (groupWidth * 0.28f).coerceAtMost(28.dp.toPx())
+                val gap = 4.dp.toPx()
+                trend.forEachIndexed { idx, point ->
+                    val centerX = groupWidth * idx + groupWidth / 2f
+                    val incH = (point.incomeCents.toFloat() / maxVal) * (size.height - 8.dp.toPx())
+                    val expH = (point.expenseCents.toFloat() / maxVal) * (size.height - 8.dp.toPx())
+                    if (incH > 0f) {
+                        drawRect(
+                            color = IncomeGreen,
+                            topLeft = Offset(centerX - barWidth - gap / 2f, size.height - incH),
+                            size = Size(barWidth, incH)
+                        )
+                    }
+                    if (expH > 0f) {
+                        drawRect(
+                            color = ExpenseRed,
+                            topLeft = Offset(centerX + gap / 2f, size.height - expH),
+                            size = Size(barWidth, expH)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                trend.forEach { point ->
+                    val net = point.incomeCents - point.expenseCents
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(point.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (hideBalances) "•••" else formatEuro(net, showPlusSign = true),
+                            fontSize = 9.sp,
+                            color = if (net >= 0) WalletTeal else ExpenseRed
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

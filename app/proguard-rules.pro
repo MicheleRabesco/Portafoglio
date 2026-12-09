@@ -12,3 +12,9 @@
 
 # Keep Security Crypto / Tink
 -dontwarn com.google.crypto.tink.**
+
+# Keep WorkManager
+-keepnames class * extends androidx.work.ListenableWorker
+-keepclassmembers class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

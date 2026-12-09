@@ -1,8 +1,10 @@
 package com.portafoglio.app.sync
 
+import com.portafoglio.app.data.local.TransactionEntity
 import com.portafoglio.app.data.local.TransactionType
 import com.portafoglio.app.ui.components.formatDateHeader
 import com.portafoglio.app.ui.components.parseEuroInputToCents
+import com.portafoglio.app.ui.screens.computeMonthlyTrend
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Calendar
@@ -142,5 +144,36 @@ class BankNotificationParserTest {
         }.timeInMillis
         assertEquals("Oggi", formatDateHeader(jan1, nowMillis = jan1))
         assertEquals("Ieri", formatDateHeader(dec31, nowMillis = jan1))
+    }
+
+    @Test
+    fun `NotificationDeduplicator blocks duplicates within window and allows after`() {
+        val dedup = NotificationDeduplicator(windowMillis = 120_000L)
+        assertFalse(dedup.isDuplicate(TransactionType.EXPENSE, 2450L, nowMillis = 1_000_000L))
+        assertTrue(dedup.isDuplicate(TransactionType.EXPENSE, 2450L, nowMillis = 1_050_000L))
+        assertFalse(dedup.isDuplicate(TransactionType.INCOME, 2450L, nowMillis = 1_050_000L))
+        assertFalse(dedup.isDuplicate(TransactionType.EXPENSE, 2450L, nowMillis = 1_200_000L))
+    }
+
+    @Test
+    fun `computeMonthlyTrend aggregates last 6 months`() {
+        val now = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 9, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val nov = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 15, 10, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val txs = listOf(
+            TransactionEntity(type = TransactionType.INCOME, amountCents = 200_000L, accountId = 1L, timestamp = now),
+            TransactionEntity(type = TransactionType.EXPENSE, amountCents = 50_000L, accountId = 1L, timestamp = now),
+            TransactionEntity(type = TransactionType.EXPENSE, amountCents = 30_000L, accountId = 1L, timestamp = nov)
+        )
+        val trend = computeMonthlyTrend(txs, monthsCount = 6, nowMillis = now)
+        assertEquals(6, trend.size)
+        assertEquals(200_000L, trend.last().incomeCents)
+        assertEquals(50_000L, trend.last().expenseCents)
+        assertEquals(30_000L, trend[trend.size - 2].expenseCents)
     }
 }

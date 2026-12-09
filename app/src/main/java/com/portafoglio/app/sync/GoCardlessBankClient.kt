@@ -171,38 +171,43 @@ object GoCardlessBankClient {
                 )
             }
 
-            // Importa ultimi movimenti prenotati (solo se il conto è nuovo)
-            if (existing == null) {
-                val txResp = JSONObject(request("GET", "$BASE_URL/accounts/$gcAccountId/transactions/", token, null))
-                val booked = txResp.optJSONObject("transactions")?.optJSONArray("booked")
-                val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                if (booked != null) {
-                    for (j in 0 until minOf(booked.length(), 20)) {
-                        val tObj = booked.getJSONObject(j)
-                        val amt = tObj.getJSONObject("transactionAmount").getString("amount").toDoubleOrNull() ?: continue
-                        val cents = kotlin.math.abs(kotlin.math.round(amt * 100.0).toLong())
-                        if (cents == 0L) continue
-                        val type = if (amt >= 0) TransactionType.INCOME else TransactionType.EXPENSE
-                        val merchant = tObj.optString("creditorName")
-                            .ifBlank { tObj.optString("debtorName") }
-                            .ifBlank { tObj.optString("remittanceInformationUnstructured", instName) }
-                        val dateStr = tObj.optString("bookingDate", "")
-                        val ts = runCatching { sdf.parse(dateStr)?.time }.getOrNull() ?: System.currentTimeMillis()
-                        val catId = repo.findBestCategoryId(type, merchant)
-                        // Inserisci direttamente senza alterare il saldo già sincronizzato da GoCardless
-                        repo.recordTransactionWithoutBalanceChange(
-                            TransactionEntity(
-                                type = type,
-                                amountCents = cents,
-                                accountId = localAccountId,
-                                categoryId = catId,
-                                merchant = merchant.take(40),
-                                note = "PSD2 $instName",
-                                timestamp = ts,
-                                isAutoSynced = true
-                            )
-                        )
+            // Importa ultimi movimenti prenotati con deduplicazione tramite externalId
+            val txResp = JSONObject(request("GET", "$BASE_URL/accounts/$gcAccountId/transactions/", token, null))
+            val booked = txResp.optJSONObject("transactions")?.optJSONArray("booked")
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            if (booked != null) {
+                for (j in 0 until minOf(booked.length(), 30)) {
+                    val tObj = booked.getJSONObject(j)
+                    val amt = tObj.getJSONObject("transactionAmount").getString("amount").toDoubleOrNull() ?: continue
+                    val cents = kotlin.math.abs(kotlin.math.round(amt * 100.0).toLong())
+                    if (cents == 0L) continue
+                    val type = if (amt >= 0) TransactionType.INCOME else TransactionType.EXPENSE
+                    val merchant = tObj.optString("creditorName")
+                        .ifBlank { tObj.optString("debtorName") }
+                        .ifBlank { tObj.optString("remittanceInformationUnstructured", instName) }
+                    val dateStr = tObj.optString("bookingDate", "")
+                    val rawTxId = tObj.optString("transactionId").ifBlank {
+                        tObj.optString("internalTransactionId").ifBlank { "${dateStr}_${cents}_${merchant.take(16)}" }
                     }
+                    val externalId = "gc:$gcAccountId:$rawTxId"
+                    if (repo.existsByExternalId(externalId)) continue
+
+                    val ts = runCatching { sdf.parse(dateStr)?.time }.getOrNull() ?: System.currentTimeMillis()
+                    val catId = repo.findBestCategoryId(type, merchant)
+                    // Inserisci direttamente senza alterare il saldo già sincronizzato da GoCardless
+                    repo.recordTransactionWithoutBalanceChange(
+                        TransactionEntity(
+                            type = type,
+                            amountCents = cents,
+                            accountId = localAccountId,
+                            categoryId = catId,
+                            merchant = merchant.take(40),
+                            note = "PSD2 $instName",
+                            timestamp = ts,
+                            isAutoSynced = true,
+                            externalId = externalId
+                        )
+                    )
                 }
             }
             syncedCount++

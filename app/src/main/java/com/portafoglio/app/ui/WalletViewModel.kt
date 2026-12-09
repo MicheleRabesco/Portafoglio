@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.portafoglio.app.data.local.*
 import com.portafoglio.app.data.repository.WalletRepository
+import com.portafoglio.app.sync.BankSyncWorker
 import com.portafoglio.app.sync.GoCardlessBankClient
 import com.portafoglio.app.sync.GoCardlessInstitution
 import com.portafoglio.app.sync.NotificationLogEntry
@@ -14,7 +15,10 @@ import com.portafoglio.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
-class WalletViewModel(private val repo: WalletRepository) : ViewModel() {
+class WalletViewModel(
+    private val repo: WalletRepository,
+    private val prefs: UserPreferences
+) : ViewModel() {
 
     val accounts: StateFlow<List<AccountEntity>> = repo.accounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -39,11 +43,17 @@ class WalletViewModel(private val repo: WalletRepository) : ViewModel() {
 
     val notificationLogs: StateFlow<List<NotificationLogEntry>> = NotificationSyncLog.entries
 
-    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
-    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+    val themeMode: StateFlow<ThemeMode> = prefs.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
 
-    private val _hideBalances = MutableStateFlow(false)
-    val hideBalances: StateFlow<Boolean> = _hideBalances.asStateFlow()
+    val hideBalances: StateFlow<Boolean> = prefs.hideBalances
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val biometricLockEnabled: StateFlow<Boolean> = prefs.biometricLockEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val backgroundBankSyncEnabled: StateFlow<Boolean> = prefs.backgroundBankSyncEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -55,11 +65,23 @@ class WalletViewModel(private val repo: WalletRepository) : ViewModel() {
     val gcInstitutions: StateFlow<List<GoCardlessInstitution>> = _gcInstitutions.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) {
-        _themeMode.value = mode
+        viewModelScope.launch { prefs.setThemeMode(mode) }
     }
 
     fun toggleHideBalances() {
-        _hideBalances.value = !_hideBalances.value
+        viewModelScope.launch { prefs.setHideBalances(!hideBalances.value) }
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setBiometricLockEnabled(enabled) }
+    }
+
+    fun setBackgroundBankSyncEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setBackgroundBankSyncEnabled(enabled)
+            BankSyncWorker.setEnabled(context, enabled)
+            _statusMessage.value = if (enabled) "Sync automatico ogni 6h attivato" else "Sync automatico disattivato"
+        }
     }
 
     fun clearStatusMessage() {
@@ -205,7 +227,8 @@ class WalletViewModel(private val repo: WalletRepository) : ViewModel() {
         accountId: Long,
         categoryId: Long,
         frequency: PaymentFrequency,
-        nextDueDate: Long
+        nextDueDate: Long,
+        autoCreate: Boolean = false
     ) {
         viewModelScope.launch {
             repo.savePlannedPayment(
@@ -216,7 +239,8 @@ class WalletViewModel(private val repo: WalletRepository) : ViewModel() {
                     accountId = accountId,
                     categoryId = categoryId,
                     frequency = frequency,
-                    nextDueDate = nextDueDate
+                    nextDueDate = nextDueDate,
+                    autoCreate = autoCreate
                 )
             )
             _statusMessage.value = "Pagamento pianificato salvato"
@@ -364,10 +388,25 @@ class WalletViewModel(private val repo: WalletRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val repo: WalletRepository) : ViewModelProvider.Factory {
+    fun importJsonBackup(jsonContent: String) {
+        viewModelScope.launch {
+            runCatching { repo.importBackupJson(jsonContent) }
+                .onSuccess { count ->
+                    _statusMessage.value = if (count > 0) "Ripristinati $count elementi dal backup" else "Backup JSON vuoto"
+                }
+                .onFailure {
+                    _statusMessage.value = "Errore ripristino JSON: formato non valido"
+                }
+        }
+    }
+
+    class Factory(
+        private val repo: WalletRepository,
+        private val prefs: UserPreferences
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return WalletViewModel(repo) as T
+            return WalletViewModel(repo, prefs) as T
         }
     }
 }

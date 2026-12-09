@@ -1,6 +1,7 @@
 package com.portafoglio.app.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class AccountType(val labelIt: String) {
@@ -62,7 +63,10 @@ data class CategoryEntity(
     val isDefault: Boolean = true
 )
 
-@Entity(tableName = "transactions")
+@Entity(
+    tableName = "transactions",
+    indices = [Index(value = ["externalId"])]
+)
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val type: TransactionType,
@@ -73,7 +77,8 @@ data class TransactionEntity(
     val note: String = "",
     val merchant: String = "",
     val timestamp: Long = System.currentTimeMillis(),
-    val isAutoSynced: Boolean = false
+    val isAutoSynced: Boolean = false,
+    val externalId: String? = null
 )
 
 @Entity(tableName = "budgets")

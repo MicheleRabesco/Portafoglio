@@ -3,6 +3,8 @@ package com.portafoglio.app.ui.screens
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,6 +34,7 @@ import com.portafoglio.app.sync.BankNotificationListenerService
 import com.portafoglio.app.sync.GoCardlessBankClient
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.components.formatTime
+import com.portafoglio.app.ui.security.BiometricHelper
 import com.portafoglio.app.ui.theme.ExpenseRed
 import com.portafoglio.app.ui.theme.ThemeMode
 import com.portafoglio.app.ui.theme.WalletTeal
@@ -44,6 +47,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
     val scope = rememberCoroutineScope()
 
     val themeMode by viewModel.themeMode.collectAsState()
+    val biometricLockEnabled by viewModel.biometricLockEnabled.collectAsState()
+    val backgroundBankSyncEnabled by viewModel.backgroundBankSyncEnabled.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val isSyncing by viewModel.isSyncingBank.collectAsState()
@@ -73,7 +78,23 @@ fun MoreScreen(viewModel: WalletViewModel) {
     var showGcSetupDialog by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
     var showImportCsvDialog by remember { mutableStateOf(false) }
+    var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
+
+    val jsonFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            val content = runCatching {
+                context.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }
+            }.getOrNull()
+            if (!content.isNullOrBlank()) {
+                viewModel.importJsonBackup(content)
+            } else {
+                viewModel.showMessage("Impossibile leggere il file JSON")
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -191,6 +212,18 @@ fun MoreScreen(viewModel: WalletViewModel) {
                             }
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Sync automatico ogni 6h", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = backgroundBankSyncEnabled,
+                            enabled = activeReqId.isNotBlank(),
+                            onCheckedChange = { viewModel.setBackgroundBankSyncEnabled(context, it) }
+                        )
+                    }
                 }
             }
         }
@@ -237,13 +270,23 @@ fun MoreScreen(viewModel: WalletViewModel) {
                             Text("Backup JSON", fontSize = 12.sp)
                         }
                     }
-                    OutlinedButton(
-                        onClick = { showImportCsvDialog = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Importa Movimenti da CSV")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showImportCsvDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Importa CSV", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { showImportJsonDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Ripristina JSON", fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -265,6 +308,26 @@ fun MoreScreen(viewModel: WalletViewModel) {
                                 label = { Text(mode.labelIt) }
                             )
                         }
+                    }
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Blocco con Biometria / PIN", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Richiedi impronta o PIN all'apertura",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = biometricLockEnabled,
+                            enabled = BiometricHelper.canAuthenticate(context),
+                            onCheckedChange = { viewModel.setBiometricLockEnabled(it) }
+                        )
                     }
                     HorizontalDivider()
                     Row(
@@ -422,6 +485,47 @@ fun MoreScreen(viewModel: WalletViewModel) {
                 ) { Text("Importa") }
             },
             dismissButton = { TextButton(onClick = { showImportCsvDialog = false }) { Text("Annulla") } }
+        )
+    }
+
+    // Dialog: Ripristina Backup JSON
+    if (showImportJsonDialog) {
+        var jsonInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportJsonDialog = false },
+            title = { Text("Ripristina Backup JSON") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            showImportJsonDialog = false
+                            jsonFilePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scegli file .json")
+                    }
+                    OutlinedTextField(
+                        value = jsonInput,
+                        onValueChange = { jsonInput = it },
+                        label = { Text("Oppure incolla il contenuto JSON") },
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = jsonInput.isNotBlank(),
+                    onClick = {
+                        viewModel.importJsonBackup(jsonInput)
+                        showImportJsonDialog = false
+                    }
+                ) { Text("Ripristina") }
+            },
+            dismissButton = { TextButton(onClick = { showImportJsonDialog = false }) { Text("Annulla") } }
         )
     }
 

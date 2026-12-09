@@ -2,11 +2,18 @@ package com.portafoglio.app
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.*
@@ -15,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -23,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import com.portafoglio.app.data.local.TransactionEntity
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.screens.*
+import com.portafoglio.app.ui.security.BiometricHelper
 import com.portafoglio.app.ui.theme.WalletFlowTheme
 import com.portafoglio.app.ui.theme.WalletTeal
 
@@ -33,7 +42,7 @@ private enum class NavTab(val route: String, val label: String, val icon: ImageV
     MORE("more", "Banche", Icons.Rounded.AccountBalance)
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val pendingBankCallback = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,13 +53,28 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val viewModel: WalletViewModel = viewModel(
-                factory = WalletViewModel.Factory(app.repository)
+                factory = WalletViewModel.Factory(app.repository, app.userPreferences)
             )
             val themeMode by viewModel.themeMode.collectAsState()
+            val biometricLockEnabled by viewModel.biometricLockEnabled.collectAsState()
             val statusMessage by viewModel.statusMessage.collectAsState()
             val snackbarHostState = remember { SnackbarHostState() }
             var showTransactionSheet by remember { mutableStateOf(false) }
             var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+            var isUnlocked by remember { mutableStateOf(false) }
+
+            val needsUnlock = biometricLockEnabled && !isUnlocked
+            LaunchedEffect(needsUnlock) {
+                if (needsUnlock && BiometricHelper.canAuthenticate(this@MainActivity)) {
+                    BiometricHelper.authenticate(
+                        activity = this@MainActivity,
+                        onSuccess = { isUnlocked = true },
+                        onError = { /* L'utente può riprovare dal pulsante Sblocca */ }
+                    )
+                } else if (needsUnlock) {
+                    isUnlocked = true
+                }
+            }
 
             LaunchedEffect(statusMessage) {
                 statusMessage?.let { msg ->
@@ -68,6 +92,48 @@ class MainActivity : ComponentActivity() {
             }
 
             WalletFlowTheme(themeMode = themeMode) {
+                if (needsUnlock) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(32.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Rounded.Fingerprint,
+                                contentDescription = null,
+                                tint = WalletTeal,
+                                modifier = Modifier.size(72.dp)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Text("Portafoglio Bloccato", style = MaterialTheme.typography.headlineSmall)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Autenticati con biometria o PIN del dispositivo per accedere.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(24.dp))
+                            Button(onClick = {
+                                BiometricHelper.authenticate(
+                                    activity = this@MainActivity,
+                                    onSuccess = { isUnlocked = true },
+                                    onError = { msg -> viewModel.showMessage(msg) }
+                                )
+                            }) {
+                                Text("Sblocca")
+                            }
+                        }
+                    }
+                    return@WalletFlowTheme
+                }
+
                 val navController = rememberNavController()
                 val backStack by navController.currentBackStackEntryAsState()
                 val currentRoute = backStack?.destination?.route ?: NavTab.HOME.route

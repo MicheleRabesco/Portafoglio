@@ -8,6 +8,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.portafoglio.app.PortafoglioApplication
 import com.portafoglio.app.data.local.TransactionEntity
+import com.portafoglio.app.data.local.TransactionType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,9 +39,31 @@ object NotificationSyncLog {
     }
 }
 
+class NotificationDeduplicator(private val windowMillis: Long = 120_000L) {
+    private val recent = mutableMapOf<Pair<TransactionType, Long>, Long>()
+
+    @Synchronized
+    fun isDuplicate(type: TransactionType, amountCents: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val iterator = recent.entries.iterator()
+        while (iterator.hasNext()) {
+            if (nowMillis - iterator.next().value > windowMillis) {
+                iterator.remove()
+            }
+        }
+        val key = type to amountCents
+        val lastSeen = recent[key]
+        if (lastSeen != null && nowMillis - lastSeen <= windowMillis) {
+            return true
+        }
+        recent[key] = nowMillis
+        return false
+    }
+}
+
 class BankNotificationListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val deduplicator = NotificationDeduplicator()
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn?.notification ?: return
@@ -70,6 +93,18 @@ class BankNotificationListenerService : NotificationListenerService() {
                     packageName = pkg,
                     summary = listOfNotNull(title, text).joinToString(" ").take(60),
                     status = "Ignorata (nessun importo € rilevato)"
+                )
+                return@launch
+            }
+
+            val now = System.currentTimeMillis()
+            if (deduplicator.isDuplicate(parsed.type, parsed.amountCents, now) ||
+                repo.existsRecentSimilar(parsed.type, parsed.amountCents, now - 120_000L)
+            ) {
+                NotificationSyncLog.add(
+                    packageName = pkg,
+                    summary = "${parsed.merchant} (${String.format("%.2f", parsed.amountCents / 100.0)} €)",
+                    status = "Ignorata (duplicato recente)"
                 )
                 return@launch
             }
