@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-10
+
+### Fixed
+- `MoreScreen`: aggiunto fallback `ACTION_GET_CONTENT` senza `CATEGORY_OPENABLE` e dettaglio eccezione se il selettore file non si apre.
+
 ## [1.2.5] - 2026-12-10
 
 ### Fixed

@@ -477,8 +477,15 @@ fun MoreScreen(viewModel: WalletViewModel) {
                             onClick = {
                                 runCatching {
                                     pemFilePicker.launch("*/*")
-                                }.onFailure {
-                                    viewModel.showMessage("Selettore file non disponibile: usa Incolla da Appunti")
+                                }.onFailure { firstErr ->
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                            type = "*/*"
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Seleziona file .pem"))
+                                    }.onFailure {
+                                        viewModel.showMessage("Selettore file non disponibile (${firstErr.javaClass.simpleName}): usa Incolla da Appunti")
+                                    }
                                 }
                             },
                             modifier = Modifier.weight(1f)
