@@ -44,6 +44,10 @@ private enum class NavTab(val route: String, val label: String, val icon: ImageV
 
 class MainActivity : FragmentActivity() {
     private val pendingBankCallbackCode = mutableStateOf<String?>(null)
+    private var onPemPicked: ((android.net.Uri?) -> Unit)? = null
+    private val pemPickerLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri -> onPemPicked?.invoke(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -193,7 +197,13 @@ class MainActivity : FragmentActivity() {
                             PlanningScreen(viewModel = viewModel)
                         }
                         composable(NavTab.MORE.route) {
-                            MoreScreen(viewModel = viewModel)
+                            MoreScreen(
+                                viewModel = viewModel,
+                                onPickPemFile = { callback ->
+                                    onPemPicked = callback
+                                    pemPickerLauncher.launch("*/*")
+                                }
+                            )
                         }
                     }
                 }

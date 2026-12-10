@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.10] - 2026-12-10
+
+### Fixed
+- `MainActivity` / `MoreScreen`: registrato `pemPickerLauncher` direttamente su `MainActivity` (`registerForActivityResult`) per evitare `IllegalArgumentException` di `rememberLauncherForActivityResult` in Compose.
+
 ## [1.2.9] - 2026-12-10
 
 ### Fixed

@@ -42,7 +42,10 @@ import com.portafoglio.app.ui.theme.WalletTeal
 import kotlinx.coroutines.launch
 
 @Composable
-fun MoreScreen(viewModel: WalletViewModel) {
+fun MoreScreen(
+    viewModel: WalletViewModel,
+    onPickPemFile: (( (Uri?) -> Unit ) -> Unit)? = null
+) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -494,16 +497,13 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         OutlinedButton(
                             onClick = {
                                 runCatching {
-                                    pemFilePicker.launch("*/*")
-                                }.onFailure { firstErr ->
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                                            type = "*/*"
-                                        }
-                                        pemFallbackPicker.launch(Intent.createChooser(intent, "Seleziona file .pem"))
-                                    }.onFailure {
-                                        viewModel.showMessage("Selettore file non disponibile (${firstErr.javaClass.simpleName}): usa Incolla da Appunti")
+                                    if (onPickPemFile != null) {
+                                        onPickPemFile { uri -> handlePemUri(uri) }
+                                    } else {
+                                        pemFilePicker.launch("*/*")
                                     }
+                                }.onFailure { firstErr ->
+                                    viewModel.showMessage("Selettore file non disponibile (${firstErr.javaClass.simpleName}): usa Incolla da Appunti")
                                 }
                             },
                             modifier = Modifier.weight(1f)
