@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.portafoglio.app.BuildConfig
 import com.portafoglio.app.data.local.*
 import com.portafoglio.app.data.repository.WalletRepository
+import com.portafoglio.app.sync.AppUpdateInfo
+import com.portafoglio.app.sync.AppUpdater
 import com.portafoglio.app.sync.BankSyncWorker
 import com.portafoglio.app.sync.EnableBankingClient
 import com.portafoglio.app.sync.EnableBankingInstitution
@@ -63,6 +66,15 @@ class WalletViewModel(
 
     private val _bankInstitutions = MutableStateFlow<List<EnableBankingInstitution>>(emptyList())
     val bankInstitutions: StateFlow<List<EnableBankingInstitution>> = _bankInstitutions.asStateFlow()
+
+    private val _updateInfo = MutableStateFlow<AppUpdateInfo?>(null)
+    val updateInfo: StateFlow<AppUpdateInfo?> = _updateInfo.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _isDownloadingUpdate = MutableStateFlow(false)
+    val isDownloadingUpdate: StateFlow<Boolean> = _isDownloadingUpdate.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { prefs.setThemeMode(mode) }
@@ -407,6 +419,37 @@ class WalletViewModel(
                 .onFailure {
                     _statusMessage.value = "Errore ripristino JSON: formato non valido"
                 }
+        }
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            try {
+                val info = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+                _updateInfo.value = info
+                if (info == null) {
+                    _statusMessage.value = "Portafoglio è già aggiornato (v${BuildConfig.VERSION_NAME})"
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = e.message ?: "Errore controllo aggiornamenti"
+            } finally {
+                _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context) {
+        val info = _updateInfo.value ?: return
+        viewModelScope.launch {
+            _isDownloadingUpdate.value = true
+            try {
+                AppUpdater.downloadAndInstallApk(context, info.downloadUrl)
+            } catch (e: Exception) {
+                _statusMessage.value = e.message ?: "Errore download aggiornamento"
+            } finally {
+                _isDownloadingUpdate.value = false
+            }
         }
     }
 

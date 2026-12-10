@@ -54,6 +54,9 @@ fun MoreScreen(viewModel: WalletViewModel) {
     val isSyncing by viewModel.isSyncingBank.collectAsState()
     val bankInstitutions by viewModel.bankInstitutions.collectAsState()
     val notificationLogs by viewModel.notificationLogs.collectAsState()
+    val updateInfo by viewModel.updateInfo.collectAsState()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val isDownloadingUpdate by viewModel.isDownloadingUpdate.collectAsState()
 
     var hasNotificationAccess by remember {
         mutableStateOf(BankNotificationListenerService.isPermissionGranted(context))
@@ -383,15 +386,60 @@ fun MoreScreen(viewModel: WalletViewModel) {
         }
 
         item {
-            Text(
-                text = "Portafoglio v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Aggiornamenti App", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Versione attuale: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.checkForUpdates() },
+                            enabled = !isCheckingUpdate && !isDownloadingUpdate
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Controlla", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    updateInfo?.let { info ->
+                        HorizontalDivider()
+                        Text(
+                            "Nuova versione disponibile: v${info.versionName}",
+                            fontWeight = FontWeight.SemiBold,
+                            color = WalletTeal
+                        )
+                        Button(
+                            onClick = { viewModel.downloadAndInstallUpdate(context) },
+                            enabled = !isDownloadingUpdate,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isDownloadingUpdate) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Download in corso...")
+                            } else {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Scarica e Installa v${info.versionName}")
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item { Spacer(Modifier.height(72.dp)) }

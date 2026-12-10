@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-10
+
+### Added
+- **Aggiornamento in-app** in **Banche & Impostazioni**: controlla l'ultima release su GitHub, scarica l'APK e avvia l'installazione direttamente dall'app.
+
 ## [1.1.4] - 2026-12-10
 
 ### Fixed

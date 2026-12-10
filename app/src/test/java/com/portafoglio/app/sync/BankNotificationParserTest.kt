@@ -202,4 +202,12 @@ class BankNotificationParserTest {
         }
         assertTrue(sig.verify(Base64.getUrlDecoder().decode(parts[2])))
     }
+
+    @Test
+    fun `AppUpdater isNewerVersion compares semver correctly`() {
+        assertTrue(AppUpdater.isNewerVersion("v1.2.0", "1.1.4"))
+        assertTrue(AppUpdater.isNewerVersion("1.1.5", "1.1.4"))
+        assertFalse(AppUpdater.isNewerVersion("v1.1.4", "1.1.4"))
+        assertFalse(AppUpdater.isNewerVersion("v1.1.3", "1.1.4"))
+    }
 }
