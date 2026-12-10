@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-10
+
+### Fixed
+- Aggiunto pulsante **Incolla PEM** dagli appunti e chooser per il selettore file `.pem` in **Banche & Impostazioni**.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added

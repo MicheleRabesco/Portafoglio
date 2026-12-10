@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +44,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MoreScreen(viewModel: WalletViewModel) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
@@ -463,27 +465,41 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedButton(
-                        onClick = {
-                            val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "*/*"
-                            }
-                            runCatching { pemFilePicker.launch(openDoc) }.onFailure {
-                                val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
                                     type = "*/*"
                                 }
-                                runCatching { pemFilePicker.launch(getContent) }.onFailure {
-                                    viewModel.showMessage("Nessun gestore file trovato: incolla il testo PEM qui sotto")
+                                runCatching {
+                                    pemFilePicker.launch(Intent.createChooser(openDoc, "Seleziona file .pem"))
+                                }.onFailure {
+                                    viewModel.showMessage("Selettore file non disponibile: usa Incolla da Appunti")
                                 }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (privateKeyPem.isBlank()) "Carica file .pem" else "Chiave .pem caricata ✓")
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (privateKeyPem.isBlank()) "File .pem" else "PEM ✓", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val clip = clipboardManager.getText()?.text
+                                if (!clip.isNullOrBlank()) {
+                                    privateKeyPem = clip
+                                    viewModel.showMessage("Chiave PEM incollata dagli appunti!")
+                                } else {
+                                    viewModel.showMessage("Appunti vuoti")
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Incolla PEM", fontSize = 12.sp)
+                        }
                     }
                     OutlinedTextField(
                         value = privateKeyPem,
