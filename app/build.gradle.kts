@@ -33,8 +33,29 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+        if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+            create("persistent") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASS")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASS")
+            }
+        }
+    }
+
     buildTypes {
+        val persistentSigning = signingConfigs.findByName("persistent")
+        debug {
+            if (persistentSigning != null) {
+                signingConfig = persistentSigning
+            }
+        }
         release {
+            if (persistentSigning != null) {
+                signingConfig = persistentSigning
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -6,6 +6,16 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-10
+
+### Added
+- Supporto alla firma persistente degli APK tramite secrets GitHub (`ANDROID_KEYSTORE_BASE64`) per consentire aggiornamenti in-place senza perdita dati.
+- Pubblicazione automatica dell'APK ad ogni push su `main` come artifact CI e pre-release `latest`.
+- Blocco app con biometria/PIN, ripristino backup JSON, `WorkManager` per pagamenti pianificati, persistenza preferenze con `DataStore`, trend 6 mesi e deduplicazione notifiche.
+
+### Fixed
+- Arrotondamento preciso dei centesimi, calcolo budget settimanali, intestazione data a cavallo d'anno e delimitatore import CSV.
+
 ### Added
 - Sicurezza: cifratura delle credenziali GoCardless con `EncryptedSharedPreferences` (`androidx.security:security-crypto`) e disabilitazione del backup automatico in `AndroidManifest.xml`.
 - Deep link `portafoglio://callback` su `MainActivity` per riaprire automaticamente l'app e sincronizzare dopo il consenso bancario GoCardless.
