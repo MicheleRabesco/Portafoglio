@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
+### Changed
+- Sostituita l'integrazione GoCardless con **Enable Banking PSD2** (gratuito in Restricted Production Mode per uso personale) con autenticazione JWT RS256 e caricamento chiave `.pem`.
+
 ## [1.0.1] - 2026-12-10
 
 ### Added

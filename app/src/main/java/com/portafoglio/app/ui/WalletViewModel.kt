@@ -7,8 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.portafoglio.app.data.local.*
 import com.portafoglio.app.data.repository.WalletRepository
 import com.portafoglio.app.sync.BankSyncWorker
-import com.portafoglio.app.sync.GoCardlessBankClient
-import com.portafoglio.app.sync.GoCardlessInstitution
+import com.portafoglio.app.sync.EnableBankingClient
+import com.portafoglio.app.sync.EnableBankingInstitution
 import com.portafoglio.app.sync.NotificationLogEntry
 import com.portafoglio.app.sync.NotificationSyncLog
 import com.portafoglio.app.ui.theme.ThemeMode
@@ -61,8 +61,8 @@ class WalletViewModel(
     private val _isSyncingBank = MutableStateFlow(false)
     val isSyncingBank: StateFlow<Boolean> = _isSyncingBank.asStateFlow()
 
-    private val _gcInstitutions = MutableStateFlow<List<GoCardlessInstitution>>(emptyList())
-    val gcInstitutions: StateFlow<List<GoCardlessInstitution>> = _gcInstitutions.asStateFlow()
+    private val _bankInstitutions = MutableStateFlow<List<EnableBankingInstitution>>(emptyList())
+    val bankInstitutions: StateFlow<List<EnableBankingInstitution>> = _bankInstitutions.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { prefs.setThemeMode(mode) }
@@ -327,34 +327,30 @@ class WalletViewModel(
         }
     }
 
-    fun loadGoCardlessInstitutions(context: Context, secretId: String, secretKey: String) {
+    fun loadEnableBankingInstitutions(context: Context, appId: String, privateKeyPem: String) {
         viewModelScope.launch {
             _isSyncingBank.value = true
             try {
-                GoCardlessBankClient.saveCredentials(context, secretId, secretKey)
-                val token = GoCardlessBankClient.obtainAccessToken(secretId.trim(), secretKey.trim())
-                _gcInstitutions.value = GoCardlessBankClient.fetchItalianInstitutions(token)
-                _statusMessage.value = "Trovate ${_gcInstitutions.value.size} banche italiane"
+                EnableBankingClient.saveCredentials(context, appId, privateKeyPem)
+                _bankInstitutions.value = EnableBankingClient.fetchItalianInstitutions(appId.trim(), privateKeyPem.trim())
+                _statusMessage.value = "Trovate ${_bankInstitutions.value.size} banche italiane"
             } catch (e: Exception) {
-                _statusMessage.value = e.message ?: "Errore connessione GoCardless"
+                _statusMessage.value = e.message ?: "Errore connessione Enable Banking"
             } finally {
                 _isSyncingBank.value = false
             }
         }
     }
 
-    fun startGoCardlessBankLink(
+    fun startEnableBankingLink(
         context: Context,
-        institution: GoCardlessInstitution,
+        institution: EnableBankingInstitution,
         onConsentUrl: (String) -> Unit
     ) {
         viewModelScope.launch {
             _isSyncingBank.value = true
             try {
-                val secretId = GoCardlessBankClient.getSecretId(context)
-                val secretKey = GoCardlessBankClient.getSecretKey(context)
-                val token = GoCardlessBankClient.obtainAccessToken(secretId, secretKey)
-                val url = GoCardlessBankClient.createBankConsentLink(context, token, institution)
+                val url = EnableBankingClient.createBankConsentLink(context, institution)
                 onConsentUrl(url)
             } catch (e: Exception) {
                 _statusMessage.value = e.message ?: "Errore avvio collegamento"
@@ -364,12 +360,26 @@ class WalletViewModel(
         }
     }
 
-    fun syncGoCardlessNow(context: Context) {
+    fun completeEnableBankingAuth(context: Context, authCode: String) {
         viewModelScope.launch {
             _isSyncingBank.value = true
             try {
-                val count = GoCardlessBankClient.syncLinkedBankAccounts(context, repo)
-                _statusMessage.value = if (count > 0) "$count conti sincronizzati!" else "Autorizzazione banca non ancora completata"
+                val count = EnableBankingClient.completeBankAuth(context, authCode, repo)
+                _statusMessage.value = if (count > 0) "Banca collegata: $count conti sincronizzati!" else "Collegamento completato"
+            } catch (e: Exception) {
+                _statusMessage.value = e.message ?: "Errore completamento collegamento"
+            } finally {
+                _isSyncingBank.value = false
+            }
+        }
+    }
+
+    fun syncBankAccountsNow(context: Context) {
+        viewModelScope.launch {
+            _isSyncingBank.value = true
+            try {
+                val count = EnableBankingClient.syncLinkedBankAccounts(context, repo)
+                _statusMessage.value = if (count > 0) "$count conti sincronizzati!" else "Nessun conto collegato"
             } catch (e: Exception) {
                 _statusMessage.value = e.message ?: "Errore sincronizzazione"
             } finally {

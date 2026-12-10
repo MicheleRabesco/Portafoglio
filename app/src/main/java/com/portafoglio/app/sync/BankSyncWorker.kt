@@ -18,11 +18,11 @@ class BankSyncWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? PortafoglioApplication ?: return Result.failure()
-        val reqId = GoCardlessBankClient.getActiveRequisitionId(applicationContext)
-        if (reqId.isBlank()) return Result.success()
+        val sessionId = EnableBankingClient.getActiveSessionId(applicationContext)
+        if (sessionId.isBlank()) return Result.success()
 
         return runCatching {
-            GoCardlessBankClient.syncLinkedBankAccounts(applicationContext, app.repository)
+            EnableBankingClient.syncLinkedBankAccounts(applicationContext, app.repository)
             Result.success()
         }.getOrElse {
             Result.retry()
@@ -30,7 +30,7 @@ class BankSyncWorker(
     }
 
     companion object {
-        private const val WORK_NAME = "portafoglio_gocardless_sync"
+        private const val WORK_NAME = "portafoglio_enablebanking_sync"
 
         fun setEnabled(context: Context, enabled: Boolean) {
             val wm = WorkManager.getInstance(context)

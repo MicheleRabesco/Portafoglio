@@ -31,7 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.portafoglio.app.BuildConfig
 import com.portafoglio.app.data.local.CategoryType
 import com.portafoglio.app.sync.BankNotificationListenerService
-import com.portafoglio.app.sync.GoCardlessBankClient
+import com.portafoglio.app.sync.EnableBankingClient
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.components.formatTime
 import com.portafoglio.app.ui.security.BiometricHelper
@@ -52,7 +52,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
     val accounts by viewModel.accounts.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val isSyncing by viewModel.isSyncingBank.collectAsState()
-    val gcInstitutions by viewModel.gcInstitutions.collectAsState()
+    val bankInstitutions by viewModel.bankInstitutions.collectAsState()
     val notificationLogs by viewModel.notificationLogs.collectAsState()
 
     var hasNotificationAccess by remember {
@@ -70,16 +70,31 @@ fun MoreScreen(viewModel: WalletViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var secretId by remember { mutableStateOf(GoCardlessBankClient.getSecretId(context)) }
-    var secretKey by remember { mutableStateOf(GoCardlessBankClient.getSecretKey(context)) }
-    val activeReqId = GoCardlessBankClient.getActiveRequisitionId(context)
-    val activeInstName = GoCardlessBankClient.getActiveInstitutionName(context)
+    var appId by remember { mutableStateOf(EnableBankingClient.getAppId(context)) }
+    var privateKeyPem by remember { mutableStateOf(EnableBankingClient.getPrivateKeyPem(context)) }
+    val activeSessionId = EnableBankingClient.getActiveSessionId(context)
+    val activeInstName = EnableBankingClient.getActiveInstitutionName(context)
 
-    var showGcSetupDialog by remember { mutableStateOf(false) }
+    var showBankSetupDialog by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
     var showImportCsvDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
+
+    val pemFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            val content = runCatching {
+                context.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }
+            }.getOrNull()
+            if (!content.isNullOrBlank()) {
+                privateKeyPem = content
+            } else {
+                viewModel.showMessage("Impossibile leggere il file .pem")
+            }
+        }
+    }
 
     val jsonFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -164,7 +179,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
             }
         }
 
-        // Card 2: Collegamento Reale Open Banking PSD2 (GoCardless)
+        // Card 2: Collegamento Reale Open Banking PSD2 (Enable Banking)
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -183,10 +198,10 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Open Banking PSD2 (GoCardless)", style = MaterialTheme.typography.titleMedium)
+                            Text("Open Banking PSD2 (Enable Banking)", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                if (activeReqId.isNotBlank()) "Banca collegata: $activeInstName"
-                                else "Collega il tuo conto bancario reale tramite API PSD2 GoCardless (gratuito per uso personale).",
+                                if (activeSessionId.isNotBlank()) "Banca collegata: $activeInstName"
+                                else "Collega il tuo conto bancario reale gratis per uso personale tramite Enable Banking PSD2.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -195,14 +210,14 @@ fun MoreScreen(viewModel: WalletViewModel) {
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { showGcSetupDialog = true },
+                            onClick = { showBankSetupDialog = true },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("1. API & Banca", fontSize = 12.sp)
                         }
                         Button(
-                            onClick = { viewModel.syncGoCardlessNow(context) },
-                            enabled = !isSyncing && activeReqId.isNotBlank(),
+                            onClick = { viewModel.syncBankAccountsNow(context) },
+                            enabled = !isSyncing && activeSessionId.isNotBlank(),
                             modifier = Modifier.weight(1f)
                         ) {
                             if (isSyncing) {
@@ -220,7 +235,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         Text("Sync automatico ogni 6h", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = backgroundBankSyncEnabled,
-                            enabled = activeReqId.isNotBlank(),
+                            enabled = activeSessionId.isNotBlank(),
                             onCheckedChange = { viewModel.setBackgroundBankSyncEnabled(context, it) }
                         )
                     }
@@ -360,50 +375,61 @@ fun MoreScreen(viewModel: WalletViewModel) {
         item { Spacer(Modifier.height(72.dp)) }
     }
 
-    // Dialog: Setup GoCardless API & Carica Banche
-    if (showGcSetupDialog) {
+    // Dialog: Setup Enable Banking API & Carica Banche
+    if (showBankSetupDialog) {
         AlertDialog(
-            onDismissRequest = { showGcSetupDialog = false },
-            title = { Text("Configura GoCardless PSD2") },
+            onDismissRequest = { showBankSetupDialog = false },
+            title = { Text("Configura Enable Banking PSD2") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Inserisci Secret ID e Secret Key dal tuo account gratuito su bankaccountdata.gocardless.com:",
-                        style = MaterialTheme.typography.bodyMedium
+                        "Inserisci Application ID e carica la chiave privata .pem generata su enablebanking.com (Redirect URL: portafoglio://callback):",
+                        style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
-                        value = secretId,
-                        onValueChange = { secretId = it },
-                        label = { Text("Secret ID") },
+                        value = appId,
+                        onValueChange = { appId = it },
+                        label = { Text("Application ID") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedButton(
+                        onClick = { pemFilePicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (privateKeyPem.isBlank()) "Carica file .pem" else "Chiave .pem caricata ✓")
+                    }
                     OutlinedTextField(
-                        value = secretKey,
-                        onValueChange = { secretKey = it },
-                        label = { Text("Secret Key") },
-                        singleLine = true,
+                        value = privateKeyPem,
+                        onValueChange = { privateKeyPem = it },
+                        label = { Text("Oppure incolla chiave privata PEM") },
+                        maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    viewModel.loadGoCardlessInstitutions(context, secretId, secretKey)
-                    showGcSetupDialog = false
-                    showBankPicker = true
-                }) { Text("Carica Banche IT") }
+                Button(
+                    enabled = appId.isNotBlank() && privateKeyPem.isNotBlank(),
+                    onClick = {
+                        viewModel.loadEnableBankingInstitutions(context, appId, privateKeyPem)
+                        showBankSetupDialog = false
+                        showBankPicker = true
+                    }
+                ) { Text("Carica Banche IT") }
             },
-            dismissButton = { TextButton(onClick = { showGcSetupDialog = false }) { Text("Annulla") } }
+            dismissButton = { TextButton(onClick = { showBankSetupDialog = false }) { Text("Annulla") } }
         )
     }
 
-    // Dialog: Scegli Banca Reale da GoCardless
-    if (showBankPicker && gcInstitutions.isNotEmpty()) {
+    // Dialog: Scegli Banca Reale da Enable Banking
+    if (showBankPicker && bankInstitutions.isNotEmpty()) {
         var filterText by remember { mutableStateOf("") }
-        val filtered = remember(gcInstitutions, filterText) {
-            if (filterText.isBlank()) gcInstitutions
-            else gcInstitutions.filter { it.name.contains(filterText, ignoreCase = true) }
+        val filtered = remember(bankInstitutions, filterText) {
+            if (filterText.isBlank()) bankInstitutions
+            else bankInstitutions.filter { it.name.contains(filterText, ignoreCase = true) }
         }
         AlertDialog(
             onDismissRequest = { showBankPicker = false },
@@ -424,7 +450,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
                                 headlineContent = { Text(inst.name, fontWeight = FontWeight.Medium) },
                                 supportingContent = { if (inst.bic.isNotBlank()) Text("BIC: ${inst.bic}") },
                                 modifier = Modifier.clickable {
-                                    viewModel.startGoCardlessBankLink(context, inst) { consentUrl ->
+                                    viewModel.startEnableBankingLink(context, inst) { consentUrl ->
                                         runCatching {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(consentUrl)))
                                         }.onFailure {

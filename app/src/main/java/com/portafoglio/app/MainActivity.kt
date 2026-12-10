@@ -43,7 +43,7 @@ private enum class NavTab(val route: String, val label: String, val icon: ImageV
 }
 
 class MainActivity : FragmentActivity() {
-    private val pendingBankCallback = mutableStateOf(false)
+    private val pendingBankCallbackCode = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,12 +83,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            val shouldSyncBankCallback by pendingBankCallback
-            LaunchedEffect(shouldSyncBankCallback) {
-                if (shouldSyncBankCallback) {
-                    pendingBankCallback.value = false
-                    viewModel.syncGoCardlessNow(this@MainActivity)
-                }
+            val callbackCode by pendingBankCallbackCode
+            LaunchedEffect(callbackCode) {
+                val code = callbackCode ?: return@LaunchedEffect
+                pendingBankCallbackCode.value = null
+                viewModel.completeEnableBankingAuth(this@MainActivity, code)
             }
 
             WalletFlowTheme(themeMode = themeMode) {
@@ -222,7 +221,10 @@ class MainActivity : FragmentActivity() {
     private fun handleBankCallbackIntent(intent: Intent?) {
         val data = intent?.data ?: return
         if (data.scheme == "portafoglio" && data.host == "callback") {
-            pendingBankCallback.value = true
+            val code = data.getQueryParameter("code")
+            if (!code.isNullOrBlank()) {
+                pendingBankCallbackCode.value = code
+            }
         }
     }
 }
