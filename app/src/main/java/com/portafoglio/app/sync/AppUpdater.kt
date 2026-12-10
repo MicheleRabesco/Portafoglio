@@ -40,6 +40,7 @@ object AppUpdater {
             connectTimeout = 10_000
             readTimeout = 10_000
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Portafoglio-Android-App")
         }
         if (conn.responseCode !in 200..299) {
             throw IllegalStateException("Errore controllo aggiornamenti (${conn.responseCode})")
@@ -74,6 +75,7 @@ object AppUpdater {
             instanceFollowRedirects = true
             connectTimeout = 15_000
             readTimeout = 60_000
+            setRequestProperty("User-Agent", "Portafoglio-Android-App")
         }
         if (conn.responseCode !in 200..299) {
             throw IllegalStateException("Download fallito (${conn.responseCode})")

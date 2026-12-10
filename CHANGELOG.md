@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-10
+
+### Fixed
+- Aggiunto header `User-Agent` alle richieste verso `api.github.com` in `AppUpdater` per risolvere l'errore `403`.
+
 ## [1.2.2] - 2026-12-10
 
 ### Added
