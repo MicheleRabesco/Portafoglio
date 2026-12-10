@@ -113,17 +113,9 @@ object EnableBankingClient {
 
     internal fun createJwt(appId: String, privateKeyPem: String, nowSeconds: Long = System.currentTimeMillis() / 1000L): String {
         val encoder = Base64.getUrlEncoder().withoutPadding()
-        val headerJson = JSONObject().apply {
-            put("typ", "JWT")
-            put("alg", "RS256")
-            put("kid", appId.trim())
-        }.toString()
-        val payloadJson = JSONObject().apply {
-            put("iss", "enablebanking.com")
-            put("aud", "api.enablebanking.com")
-            put("iat", nowSeconds)
-            put("exp", nowSeconds + 3600L)
-        }.toString()
+        val safeKid = appId.trim().replace("\\", "\\\\").replace("\"", "\\\"")
+        val headerJson = """{"typ":"JWT","alg":"RS256","kid":"$safeKid"}"""
+        val payloadJson = """{"iss":"enablebanking.com","aud":"api.enablebanking.com","iat":$nowSeconds,"exp":${nowSeconds + 3600L}}"""
 
         val headerB64 = encoder.encodeToString(headerJson.toByteArray(StandardCharsets.UTF_8))
         val payloadB64 = encoder.encodeToString(payloadJson.toByteArray(StandardCharsets.UTF_8))
