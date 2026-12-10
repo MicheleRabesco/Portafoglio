@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-10
+
+### Fixed
+- Selettore file `.pem` con fallback `ACTION_OPEN_DOCUMENT` → `ACTION_GET_CONTENT` e messaggi espliciti se manca Application ID o chiave PEM.
+
 ## [1.1.3] - 2026-12-10
 
 ### Fixed

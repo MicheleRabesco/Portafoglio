@@ -82,17 +82,17 @@ fun MoreScreen(viewModel: WalletViewModel) {
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
     val pemFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            val content = runCatching {
-                context.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }
-            }.getOrNull()
-            if (!content.isNullOrBlank()) {
-                privateKeyPem = content
-            } else {
-                viewModel.showMessage("Impossibile leggere il file .pem")
-            }
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        val content = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { r -> r.readText() }
+        }.getOrNull()
+        if (!content.isNullOrBlank()) {
+            privateKeyPem = content
+            viewModel.showMessage("Chiave .pem caricata!")
+        } else {
+            viewModel.showMessage("Impossibile leggere il file .pem")
         }
     }
 
@@ -417,8 +417,18 @@ fun MoreScreen(viewModel: WalletViewModel) {
                     )
                     OutlinedButton(
                         onClick = {
-                            runCatching { pemFilePicker.launch("*/*") }.onFailure {
-                                viewModel.showMessage("Impossibile aprire il selettore file: incolla il testo PEM qui sotto")
+                            val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                            runCatching { pemFilePicker.launch(openDoc) }.onFailure {
+                                val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "*/*"
+                                }
+                                runCatching { pemFilePicker.launch(getContent) }.onFailure {
+                                    viewModel.showMessage("Nessun gestore file trovato: incolla il testo PEM qui sotto")
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -438,11 +448,16 @@ fun MoreScreen(viewModel: WalletViewModel) {
             },
             confirmButton = {
                 Button(
-                    enabled = appId.isNotBlank() && privateKeyPem.isNotBlank(),
                     onClick = {
-                        viewModel.loadEnableBankingInstitutions(context, appId, privateKeyPem)
-                        showBankSetupDialog = false
-                        showBankPicker = true
+                        when {
+                            appId.isBlank() -> viewModel.showMessage("Inserisci l'Application ID")
+                            privateKeyPem.isBlank() -> viewModel.showMessage("Carica o incolla la chiave privata .pem")
+                            else -> {
+                                viewModel.loadEnableBankingInstitutions(context, appId, privateKeyPem)
+                                showBankSetupDialog = false
+                                showBankPicker = true
+                            }
+                        }
                     }
                 ) { Text("Carica Banche IT") }
             },
