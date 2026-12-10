@@ -88,7 +88,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
     val pemFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val content = runCatching {
@@ -476,7 +476,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         OutlinedButton(
                             onClick = {
                                 runCatching {
-                                    pemFilePicker.launch(arrayOf("*/*"))
+                                    pemFilePicker.launch("*/*")
                                 }.onFailure {
                                     viewModel.showMessage("Selettore file non disponibile: usa Incolla da Appunti")
                                 }

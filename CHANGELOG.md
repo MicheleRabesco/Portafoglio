@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-10
+
+### Fixed
+- `MoreScreen`: usato `ActivityResultContracts.GetContent()` (`*/*`) per il selettore file `.pem` (allineato a `jsonFilePicker`), risolvendo il mancato avvio su alcuni dispositivi.
+
 ## [1.2.4] - 2026-12-10
 
 ### Fixed
