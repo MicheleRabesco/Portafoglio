@@ -96,6 +96,17 @@ fun MoreScreen(viewModel: WalletViewModel) {
         }.getOrNull()
         if (!content.isNullOrBlank()) {
             privateKeyPem = content
+            if (appId.isBlank()) {
+                val fileName = runCatching {
+                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull()
+                val baseName = fileName?.substringBeforeLast('.')?.trim().orEmpty()
+                val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+                if (uuidRegex.matches(baseName)) {
+                    appId = baseName
+                }
+            }
             viewModel.showMessage("Chiave .pem caricata!")
         } else {
             viewModel.showMessage("Impossibile leggere il file .pem")

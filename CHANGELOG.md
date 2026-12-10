@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-10
+
+### Fixed
+- `MoreScreen`: auto-compilazione dell'`Application ID` dal nome del file `.pem` quando il file è nominato `<uuid>.pem` (formato standard Enable Banking).
+
 ## [1.2.6] - 2026-12-10
 
 ### Fixed
