@@ -77,8 +77,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
 
     var appId by remember { mutableStateOf(EnableBankingClient.getAppId(context)) }
     var privateKeyPem by remember { mutableStateOf(EnableBankingClient.getPrivateKeyPem(context)) }
-    val activeSessionId = remember(isSyncingBank) { EnableBankingClient.getActiveSessionId(context) }
-    val activeInstName = remember(isSyncingBank) { EnableBankingClient.getActiveInstitutionName(context) }
+    val activeSessionId = remember(isSyncing) { EnableBankingClient.getActiveSessionId(context) }
+    val activeInstName = remember(isSyncing) { EnableBankingClient.getActiveInstitutionName(context) }
 
     var showBankSetupDialog by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
