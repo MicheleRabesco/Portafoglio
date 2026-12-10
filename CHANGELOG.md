@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-10
+
+### Added
+- Opzione **"Il browser non reindirizza? Incolla URL/codice"** in **Banche & Impostazioni** per completare il collegamento Enable Banking anche se il browser non apre automaticamente l'app.
+
 ## [1.2.1] - 2026-12-10
 
 ### Fixed

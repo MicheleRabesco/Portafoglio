@@ -82,6 +82,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
 
     var showBankSetupDialog by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
+    var showManualAuthCodeDialog by remember { mutableStateOf(false) }
     var showImportCsvDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
@@ -279,6 +280,12 @@ fun MoreScreen(viewModel: WalletViewModel) {
                             enabled = activeSessionId.isNotBlank(),
                             onCheckedChange = { viewModel.setBackgroundBankSyncEnabled(context, it) }
                         )
+                    }
+                    TextButton(
+                        onClick = { showManualAuthCodeDialog = true },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Il browser non reindirizza? Incolla URL/codice", fontSize = 11.sp)
                     }
                 }
             }
@@ -571,6 +578,48 @@ fun MoreScreen(viewModel: WalletViewModel) {
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { showBankPicker = false }) { Text("Chiudi") } }
+        )
+    }
+
+    // Dialog: Completa collegamento Enable Banking manualmente
+    if (showManualAuthCodeDialog) {
+        var callbackInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showManualAuthCodeDialog = false },
+            title = { Text("Completa Collegamento") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Dopo l'accesso in banca, se il browser si ferma su portafoglio.app/callback?code=..., copia l'intero URL dalla barra del browser e incollalo qui:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = callbackInput,
+                        onValueChange = { callbackInput = it },
+                        label = { Text("URL di ritorno o codice") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = callbackInput.isNotBlank(),
+                    onClick = {
+                        val trimmed = callbackInput.trim()
+                        val code = if (trimmed.contains("code=")) {
+                            runCatching { Uri.parse(trimmed).getQueryParameter("code") }.getOrNull() ?: trimmed
+                        } else {
+                            trimmed
+                        }
+                        if (code.isNotBlank()) {
+                            viewModel.completeEnableBankingAuth(context, code)
+                            showManualAuthCodeDialog = false
+                        }
+                    }
+                ) { Text("Completa") }
+            },
+            dismissButton = { TextButton(onClick = { showManualAuthCodeDialog = false }) { Text("Annulla") } }
         )
     }
 
