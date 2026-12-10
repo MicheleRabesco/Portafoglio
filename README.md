@@ -16,7 +16,7 @@ App Android per la gestione delle finanze personali (Jetpack Compose, Room, Mate
 
 - **Auto-Sync Notifiche Bancarie:** in **Banche & Impostazioni** tocca **Attiva Permesso Notifiche** e abilita l'accesso per *Portafoglio*.
 - **Open Banking PSD2 (Enable Banking, gratuito per uso personale):**
-  1. Crea un account sviluppatore su [enablebanking.com](https://enablebanking.com/) e registra un'applicazione in modalità Production/Restricted impostando come Redirect URL `portafoglio://callback`.
+  1. Crea un account sviluppatore su [enablebanking.com](https://enablebanking.com/) e registra un'applicazione in modalità Production/Restricted impostando come Redirect URL `https://portafoglio.app/callback`.
   2. In **Banche & Impostazioni → Open Banking PSD2 → 1. API & Banca**, inserisci l'**Application ID** e carica la chiave privata `.pem`.
   3. Seleziona la tua banca e completa l'autorizzazione dal browser.
 - **Sicurezza:** in **Banche & Impostazioni → Aspetto** puoi attivare **Blocco con Biometria / PIN**.

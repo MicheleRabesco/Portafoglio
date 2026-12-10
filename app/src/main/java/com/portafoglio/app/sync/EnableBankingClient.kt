@@ -170,7 +170,7 @@ object EnableBankingClient {
                 put("country", institution.country)
             })
             put("state", UUID.randomUUID().toString())
-            put("redirect_url", "portafoglio://callback")
+            put("redirect_url", "https://portafoglio.app/callback")
             put("psu_type", "personal")
         }.toString()
 

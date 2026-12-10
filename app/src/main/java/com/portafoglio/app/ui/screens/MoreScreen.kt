@@ -405,7 +405,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Inserisci Application ID e carica la chiave privata .pem generata su enablebanking.com (Redirect URL: portafoglio://callback):",
+                        "Inserisci Application ID e carica la chiave privata .pem generata su enablebanking.com (Redirect URL: https://portafoglio.app/callback):",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(

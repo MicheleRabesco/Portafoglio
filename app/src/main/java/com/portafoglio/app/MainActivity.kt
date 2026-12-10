@@ -220,7 +220,9 @@ class MainActivity : FragmentActivity() {
 
     private fun handleBankCallbackIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme == "portafoglio" && data.host == "callback") {
+        val isCustomScheme = data.scheme == "portafoglio" && data.host == "callback"
+        val isHttpsCallback = data.scheme == "https" && data.host == "portafoglio.app" && data.path?.startsWith("/callback") == true
+        if (isCustomScheme || isHttpsCallback) {
             val code = data.getQueryParameter("code")
             if (!code.isNullOrBlank()) {
                 pendingBankCallbackCode.value = code

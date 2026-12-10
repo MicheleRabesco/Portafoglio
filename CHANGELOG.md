@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-10
+
+### Fixed
+- Aggiornato il Redirect URL di Enable Banking a `https://portafoglio.app/callback` (con supporto intent-filter HTTPS in `AndroidManifest.xml`) poiché Enable Banking non accetta schemi custom.
+
 ## [1.1.1] - 2026-12-10
 
 ### Fixed
