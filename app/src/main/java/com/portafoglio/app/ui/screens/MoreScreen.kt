@@ -82,7 +82,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
     val pemFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
             val content = runCatching {
@@ -97,7 +97,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
     }
 
     val jsonFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
             val content = runCatching {
@@ -416,7 +416,11 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedButton(
-                        onClick = { pemFilePicker.launch(arrayOf("*/*")) },
+                        onClick = {
+                            runCatching { pemFilePicker.launch("*/*") }.onFailure {
+                                viewModel.showMessage("Impossibile aprire il selettore file: incolla il testo PEM qui sotto")
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -547,7 +551,9 @@ fun MoreScreen(viewModel: WalletViewModel) {
                     OutlinedButton(
                         onClick = {
                             showImportJsonDialog = false
-                            jsonFilePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            runCatching { jsonFilePicker.launch("*/*") }.onFailure {
+                                viewModel.showMessage("Impossibile aprire il selettore file")
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

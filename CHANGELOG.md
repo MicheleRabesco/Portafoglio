@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-10
+
+### Fixed
+- Risolto il crash all'apertura del selettore file per `.pem` e `.json` passando a `ActivityResultContracts.GetContent()` con gestione errori.
+
 ## [1.1.2] - 2026-12-10
 
 ### Fixed
