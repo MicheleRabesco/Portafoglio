@@ -111,6 +111,42 @@ fun MoreScreen(viewModel: WalletViewModel) {
         }
     }
 
+    val jsonBackupSaver = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let {
+            scope.launch {
+                runCatching {
+                    val json = viewModel.exportJson()
+                    context.contentResolver.openOutputStream(it)?.bufferedWriter()?.use { w -> w.write(json) }
+                        ?: error("OutputStream null")
+                }.onSuccess {
+                    viewModel.showMessage("Backup JSON salvato!")
+                }.onFailure {
+                    viewModel.showMessage("Errore salvataggio backup JSON")
+                }
+            }
+        }
+    }
+
+    val csvExportSaver = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        uri?.let {
+            scope.launch {
+                runCatching {
+                    val csv = viewModel.exportCsv()
+                    context.contentResolver.openOutputStream(it)?.bufferedWriter()?.use { w -> w.write(csv) }
+                        ?: error("OutputStream null")
+                }.onSuccess {
+                    viewModel.showMessage("Export CSV salvato!")
+                }.onFailure {
+                    viewModel.showMessage("Errore salvataggio CSV")
+                }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -254,15 +290,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                scope.launch {
-                                    val csv = viewModel.exportCsv()
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/csv"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Portafoglio Export CSV")
-                                        putExtra(Intent.EXTRA_TEXT, csv)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Esporta CSV"))
-                                }
+                                val dateTag = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                                csvExportSaver.launch("portafoglio-$dateTag.csv")
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -270,15 +299,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
                         }
                         OutlinedButton(
                             onClick = {
-                                scope.launch {
-                                    val json = viewModel.exportJson()
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/json"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Portafoglio Backup JSON")
-                                        putExtra(Intent.EXTRA_TEXT, json)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Backup JSON"))
-                                }
+                                val dateTag = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                                jsonBackupSaver.launch("portafoglio-backup-$dateTag.json")
                             },
                             modifier = Modifier.weight(1f)
                         ) {

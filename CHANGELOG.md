@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-10
+
+### Fixed
+- **Backup JSON** ed **Esporta CSV** ora creano e salvano realmente i file `.json` / `.csv` tramite il selettore file di sistema (`CreateDocument`) invece di `ACTION_SEND`.
+
 ## [1.1.0] - 2026-12-10
 
 ### Changed
