@@ -87,10 +87,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
-    val pemFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
+    fun handlePemUri(uri: Uri?) {
+        uri ?: return
         val content = runCatching {
             context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { r -> r.readText() }
         }.getOrNull()
@@ -113,6 +111,14 @@ fun MoreScreen(viewModel: WalletViewModel) {
             viewModel.showMessage("Impossibile leggere il file .pem")
         }
     }
+
+    val pemFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri -> handlePemUri(uri) }
+
+    val pemFallbackPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result -> handlePemUri(result.data?.data) }
 
     val jsonFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -494,7 +500,7 @@ fun MoreScreen(viewModel: WalletViewModel) {
                                         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
                                             type = "*/*"
                                         }
-                                        context.startActivity(Intent.createChooser(intent, "Seleziona file .pem"))
+                                        pemFallbackPicker.launch(Intent.createChooser(intent, "Seleziona file .pem"))
                                     }.onFailure {
                                         viewModel.showMessage("Selettore file non disponibile (${firstErr.javaClass.simpleName}): usa Incolla da Appunti")
                                     }

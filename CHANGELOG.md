@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-10
+
+### Fixed
+- `MoreScreen`: il fallback del selettore file `.pem` ora usa `StartActivityForResult` (`pemFallbackPicker`) invece di `startActivity`, così il file selezionato viene effettivamente ricevuto e letto.
+
 ## [1.2.8] - 2026-12-10
 
 ### Fixed
