@@ -20,6 +20,9 @@ object AppUpdater {
 
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/MicheleRabesco/Portafoglio/releases/latest"
+    private const val LATEST_RELEASE_WEB =
+        "https://github.com/MicheleRabesco/Portafoglio/releases/latest"
+    private const val APK_ASSET_NAME = "app-debug.apk"
 
     internal fun isNewerVersion(remote: String, current: String): Boolean {
         val rParts = remote.trim().removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
@@ -42,8 +45,12 @@ object AppUpdater {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "Portafoglio-Android-App")
         }
-        if (conn.responseCode !in 200..299) {
-            throw IllegalStateException("Errore controllo aggiornamenti (${conn.responseCode})")
+        val code = conn.responseCode
+        if (code == 403) {
+            return@withContext checkViaWebJson(currentVersionName)
+        }
+        if (code !in 200..299) {
+            throw IllegalStateException("Errore controllo aggiornamenti ($code)")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         val json = JSONObject(body)
@@ -66,6 +73,29 @@ object AppUpdater {
             versionName = tagName.removePrefix("v"),
             downloadUrl = apkUrl,
             releaseNotes = json.optString("body", "")
+        )
+    }
+
+    private fun checkViaWebJson(currentVersionName: String): AppUpdateInfo? {
+        val conn = (URL(LATEST_RELEASE_WEB).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "Portafoglio-Android-App")
+        }
+        if (conn.responseCode !in 200..299) {
+            throw IllegalStateException("Errore controllo aggiornamenti (${conn.responseCode})")
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val json = JSONObject(body)
+        val tagName = json.optString("tag_name", "")
+        if (tagName.isBlank() || !isNewerVersion(tagName, currentVersionName)) return null
+        return AppUpdateInfo(
+            versionName = tagName.removePrefix("v"),
+            downloadUrl = "https://github.com/MicheleRabesco/Portafoglio/releases/download/$tagName/$APK_ASSET_NAME",
+            releaseNotes = ""
         )
     }
 

@@ -77,8 +77,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
 
     var appId by remember { mutableStateOf(EnableBankingClient.getAppId(context)) }
     var privateKeyPem by remember { mutableStateOf(EnableBankingClient.getPrivateKeyPem(context)) }
-    val activeSessionId = EnableBankingClient.getActiveSessionId(context)
-    val activeInstName = EnableBankingClient.getActiveInstitutionName(context)
+    val activeSessionId = remember(isSyncingBank) { EnableBankingClient.getActiveSessionId(context) }
+    val activeInstName = remember(isSyncingBank) { EnableBankingClient.getActiveInstitutionName(context) }
 
     var showBankSetupDialog by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
@@ -88,9 +88,9 @@ fun MoreScreen(viewModel: WalletViewModel) {
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
     val pemFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
         val content = runCatching {
             context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { r -> r.readText() }
         }.getOrNull()
@@ -475,12 +475,8 @@ fun MoreScreen(viewModel: WalletViewModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                    addCategory(Intent.CATEGORY_OPENABLE)
-                                    type = "*/*"
-                                }
                                 runCatching {
-                                    pemFilePicker.launch(Intent.createChooser(openDoc, "Seleziona file .pem"))
+                                    pemFilePicker.launch(arrayOf("*/*"))
                                 }.onFailure {
                                     viewModel.showMessage("Selettore file non disponibile: usa Incolla da Appunti")
                                 }

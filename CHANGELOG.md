@@ -6,6 +6,13 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-10
+
+### Fixed
+- `AppUpdater`: aggiunto fallback su `github.com/.../releases/latest` (`Accept: application/json`) quando `api.github.com` risponde `403` per rate-limit IP.
+- `MoreScreen`: sostituito `Intent.createChooser(ACTION_OPEN_DOCUMENT)` con `ActivityResultContracts.OpenDocument()` per caricare correttamente il file `.pem`.
+- `MoreScreen`: reso reattivo lo stato della sessione Enable Banking attiva (`activeSessionId` / `activeInstName`) al termine del collegamento.
+
 ## [1.2.3] - 2026-12-10
 
 ### Fixed
