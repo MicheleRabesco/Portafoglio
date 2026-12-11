@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-11
+
+### Fixed
+- `StatementImporter`: supporto completo per estratti conto PDF multi-riga (es. Trade Republic) con date italiane (`21 ago 2025`), estrazione importo prima del saldo e riconoscimento giroconti `RABESCO MICHELE`.
+
 ## [1.3.2] - 2026-12-11
 
 ### Fixed

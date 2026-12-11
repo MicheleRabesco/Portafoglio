@@ -248,37 +248,74 @@ object StatementImporter {
             d.contains("ricarica conto") ||
             d.contains("bonifico a me") ||
             d.contains("top up") ||
-            d.contains("top-up")
+            d.contains("top-up") ||
+            d.contains("transfer from rabesco") ||
+            d.contains("transfer for rabesco") ||
+            d.contains("transfer from michele rabesco") ||
+            d.contains("transfer for michele rabesco")
     }
 
     internal fun parsePdfText(text: String): List<ParsedStatementRow> {
-        val dateRegex = Regex("""(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}[/-]\d{2}[/-]\d{2})""")
-        val amountRegex = Regex("""([+-]?\s*\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s*€?$""")
-        val rows = mutableListOf<ParsedStatementRow>()
+        val startDateRegex = Regex("""^(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}\s+(?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)(?:\s+\d{4})?)\b""", RegexOption.IGNORE_CASE)
+        val yearOnlyRegex = Regex("""^\d{4}$""")
+        val amountRegex = Regex("""([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}|[+-]?\s*\d+(?:\.\d{2})?)\s*€?""")
 
+        val blocks = mutableListOf<String>()
+        var current = StringBuilder()
         for (rawLine in text.lines()) {
             val line = rawLine.trim().replace(Regex("\\s+"), " ")
-            if (line.length < 10) continue
-            val dateMatch = dateRegex.find(line) ?: continue
-            val amountMatch = amountRegex.find(line) ?: continue
-            if (amountMatch.range.first <= dateMatch.range.last) continue
+            if (line.isBlank()) continue
+            if (startDateRegex.containsMatchIn(line)) {
+                if (current.isNotEmpty()) blocks.add(current.toString())
+                current = StringBuilder(line)
+            } else if (current.isNotEmpty()) {
+                current.append(" ").append(line)
+            }
+        }
+        if (current.isNotEmpty()) blocks.add(current.toString())
 
-            val ts = parseDateMillis(dateMatch.value) ?: continue
-            val signedCents = parseAmountCents(amountMatch.groupValues[1]) ?: continue
+        val rows = mutableListOf<ParsedStatementRow>()
+        for (block in blocks) {
+            val dateMatch = startDateRegex.find(block) ?: continue
+            var dateStr = dateMatch.value
+            var rest = block.substring(dateMatch.range.last + 1).trim()
+            if (!dateStr.any { it == '/' || it == '-' } && !Regex("""\d{4}""").containsMatchIn(dateStr)) {
+                val firstToken = rest.substringBefore(" ")
+                if (yearOnlyRegex.matches(firstToken)) {
+                    dateStr = "$dateStr $firstToken"
+                    rest = rest.substringAfter(" ", "").trim()
+                }
+            }
+            val ts = parseDateMillis(dateStr) ?: continue
+
+            val euroMatches = Regex("""([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2})\s*€""").findAll(rest).toList()
+            val txMatch = when {
+                euroMatches.size >= 2 -> euroMatches[euroMatches.size - 2]
+                euroMatches.size == 1 -> euroMatches[0]
+                else -> amountRegex.findAll(rest).lastOrNull()
+            } ?: continue
+
+            val signedCents = parseAmountCents(txMatch.groupValues[1]) ?: continue
             if (signedCents == 0L) continue
 
-            val desc = line.substring(dateMatch.range.last + 1, amountMatch.range.first)
-                .trim()
-                .ifBlank { "Movimento PDF" }
+            val desc = rest.substring(0, txMatch.range.first).trim().ifBlank { "Movimento PDF" }
+            val lowerDesc = desc.lowercase(Locale.ROOT)
+            val isIncomeHint = lowerDesc.contains("sell trade") ||
+                lowerDesc.contains("interest payment") ||
+                lowerDesc.contains("cash reward") ||
+                lowerDesc.contains("incoming transfer") ||
+                lowerDesc.contains("cancellation") ||
+                lowerDesc.contains("top up")
             val type = when {
                 isLikelyTransfer(desc) -> TransactionType.TRANSFER
-                signedCents >= 0 -> TransactionType.INCOME
+                signedCents > 0 && isIncomeHint -> TransactionType.INCOME
+                signedCents < 0 -> TransactionType.EXPENSE
                 else -> TransactionType.EXPENSE
             }
             rows.add(
                 ParsedStatementRow(
                     timestamp = ts,
-                    dateLabel = dateMatch.value,
+                    dateLabel = dateStr,
                     description = desc.take(60),
                     amountCents = abs(signedCents),
                     type = type
@@ -401,10 +438,18 @@ object StatementImporter {
     }
 
     internal fun parseDateMillis(raw: String): Long? {
-        val clean = raw.trim().substringBefore(" ")
-        val formats = listOf("dd/MM/yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yy")
-        for (fmt in formats) {
-            val sdf = SimpleDateFormat(fmt, Locale.US).apply { isLenient = false }
+        val clean = raw.trim()
+        val formats = listOf(
+            "dd/MM/yyyy" to Locale.US,
+            "dd-MM-yyyy" to Locale.US,
+            "yyyy-MM-dd" to Locale.US,
+            "yyyy/MM/dd" to Locale.US,
+            "dd/MM/yy" to Locale.US,
+            "dd MMM yyyy" to Locale.ITALIAN,
+            "d MMM yyyy" to Locale.ITALIAN
+        )
+        for ((fmt, loc) in formats) {
+            val sdf = SimpleDateFormat(fmt, loc).apply { isLenient = false }
             val parsed = runCatching { sdf.parse(clean)?.time }.getOrNull()
             if (parsed != null) return parsed
         }
