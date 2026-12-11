@@ -10,6 +10,7 @@ import com.portafoglio.app.data.repository.WalletRepository
 import android.net.Uri
 import com.portafoglio.app.sync.AppUpdateInfo
 import com.portafoglio.app.sync.ColumnMapping
+import com.portafoglio.app.sync.ParsedStatementRow
 import com.portafoglio.app.sync.StatementImporter
 import com.portafoglio.app.sync.StatementParseResult
 import com.portafoglio.app.sync.AppUpdater
@@ -63,9 +64,18 @@ class WalletViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+data class PendingStatementPreview(
+    val rows: List<ParsedStatementRow>,
+    val suggestedAccountName: String,
+    val selectedAccountId: Long
+)
+
     private val _pendingMapping = MutableStateFlow<StatementParseResult.NeedsMapping?>(null)
     val pendingMapping: StateFlow<StatementParseResult.NeedsMapping?> = _pendingMapping.asStateFlow()
     private var pendingMappingAccountId: Long = 0L
+
+    private val _pendingPreview = MutableStateFlow<PendingStatementPreview?>(null)
+    val pendingPreview: StateFlow<PendingStatementPreview?> = _pendingPreview.asStateFlow()
 
     private val _updateInfo = MutableStateFlow<AppUpdateInfo?>(null)
     val updateInfo: StateFlow<AppUpdateInfo?> = _updateInfo.asStateFlow()
@@ -342,14 +352,46 @@ class WalletViewModel(
     fun importStatementUri(context: Context, uri: Uri, accountId: Long) {
         viewModelScope.launch {
             try {
-                val targetAccountId = if (accountId > 0L) {
-                    accountId
+                when (val res = StatementImporter.parseUri(context, uri, accountId)) {
+                    is StatementParseResult.Ready -> {
+                        if (res.rows.isEmpty()) {
+                            _statusMessage.value = "Nessun movimento trovato nel file"
+                            return@launch
+                        }
+                        val existingName = accounts.value.firstOrNull { it.id == accountId }?.name
+                        val suggestedName = existingName
+                            ?: res.detectedBankName
+                            ?: runCatching {
+                                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                            }.getOrNull()?.substringBeforeLast('.')?.replace('_', ' ')?.trim()?.take(24)
+                            ?: "Conto Bancario"
+                        _pendingPreview.value = PendingStatementPreview(
+                            rows = res.rows,
+                            suggestedAccountName = suggestedName,
+                            selectedAccountId = accountId
+                        )
+                    }
+                    is StatementParseResult.NeedsMapping -> {
+                        pendingMappingAccountId = accountId
+                        _pendingMapping.value = res
+                    }
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = e.message ?: "Errore lettura estratto conto"
+            }
+        }
+    }
+
+    fun confirmStatementImport(accountName: String) {
+        val preview = _pendingPreview.value ?: return
+        _pendingPreview.value = null
+        viewModelScope.launch {
+            try {
+                val cleanName = accountName.trim().ifBlank { preview.suggestedAccountName }.take(24)
+                val targetAccountId = if (preview.selectedAccountId > 0L) {
+                    preview.selectedAccountId
                 } else {
-                    val rawName = runCatching {
-                        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                    }.getOrNull() ?: uri.lastPathSegment ?: "Conto Bancario"
-                    val cleanName = rawName.substringBeforeLast('.').replace('_', ' ').trim().take(24).ifBlank { "Conto Bancario" }
                     val existing = accounts.value.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
                     existing?.id ?: repo.saveAccount(
                         AccountEntity(
@@ -361,21 +403,17 @@ class WalletViewModel(
                         )
                     )
                 }
-                when (val res = StatementImporter.parseUri(context, uri, targetAccountId)) {
-                    is StatementParseResult.Ready -> {
-                        val (imported, skipped) = StatementImporter.importRows(repo, targetAccountId, res.rows)
-                        _statusMessage.value = "Importati $imported movimenti" +
-                            if (skipped > 0) " ($skipped duplicati saltati)" else ""
-                    }
-                    is StatementParseResult.NeedsMapping -> {
-                        pendingMappingAccountId = targetAccountId
-                        _pendingMapping.value = res
-                    }
-                }
+                val (imported, skipped) = StatementImporter.importRows(repo, targetAccountId, preview.rows)
+                _statusMessage.value = "Importati $imported movimenti su $cleanName" +
+                    if (skipped > 0) " ($skipped duplicati saltati)" else ""
             } catch (e: Exception) {
-                _statusMessage.value = e.message ?: "Errore lettura estratto conto"
+                _statusMessage.value = e.message ?: "Errore importazione estratto conto"
             }
         }
+    }
+
+    fun dismissStatementPreview() {
+        _pendingPreview.value = null
     }
 
     fun confirmStatementMapping(context: Context, mapping: ColumnMapping) {

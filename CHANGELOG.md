@@ -6,6 +6,12 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-11
+
+### Added
+- `StatementImporter`: riconoscimento automatico della banca dal contenuto del file (es. `Trade Republic`, `Fineco`, `Intesa Sanpaolo`, `UniCredit`, `Revolut`, ecc.).
+- `MoreScreen` / `WalletViewModel`: aggiunto dialogo di anteprima pre-import con conteggio Entrate/Uscite/Giroconti, campo modificabile **Conto di riferimento** e pulsante **Carica movimenti**.
+
 ## [1.3.3] - 2026-12-11
 
 ### Fixed

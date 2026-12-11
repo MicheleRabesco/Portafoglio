@@ -57,6 +57,7 @@ fun MoreScreen(
     val accounts by viewModel.accounts.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val pendingMapping by viewModel.pendingMapping.collectAsState()
+    val pendingPreview by viewModel.pendingPreview.collectAsState()
     val notificationLogs by viewModel.notificationLogs.collectAsState()
     val updateInfo by viewModel.updateInfo.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
@@ -369,6 +370,40 @@ fun MoreScreen(
         }
 
         item { Spacer(Modifier.height(72.dp)) }
+    }
+
+    pendingPreview?.let { preview ->
+        var accountName by remember(preview) { mutableStateOf(preview.suggestedAccountName) }
+        val incCount = preview.rows.count { it.type == com.portafoglio.app.data.local.TransactionType.INCOME }
+        val expCount = preview.rows.count { it.type == com.portafoglio.app.data.local.TransactionType.EXPENSE }
+        val trfCount = preview.rows.count { it.type == com.portafoglio.app.data.local.TransactionType.TRANSFER }
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissStatementPreview() },
+            title = { Text("Trovati ${preview.rows.size} movimenti") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Entrate: $incCount • Uscite: $expCount • Giroconti: $trfCount",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = accountName,
+                        onValueChange = { accountName = it },
+                        label = { Text("Conto di riferimento") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.confirmStatementImport(accountName) }) {
+                    Text("Carica movimenti")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissStatementPreview() }) { Text("Annulla") }
+            }
+        )
     }
 
     pendingMapping?.let { mappingState ->

@@ -37,7 +37,10 @@ data class ParsedStatementRow(
 )
 
 sealed class StatementParseResult {
-    data class Ready(val rows: List<ParsedStatementRow>) : StatementParseResult()
+    data class Ready(
+        val rows: List<ParsedStatementRow>,
+        val detectedBankName: String? = null
+    ) : StatementParseResult()
     data class NeedsMapping(
         val headers: List<String>,
         val previewRows: List<List<String>>,
@@ -87,7 +90,10 @@ object StatementImporter {
                 val text = PDDocument.load(ByteArrayInputStream(bytes)).use { doc ->
                     PDFTextStripper().getText(doc)
                 }
-                StatementParseResult.Ready(parsePdfText(text))
+                StatementParseResult.Ready(
+                    rows = parsePdfText(text),
+                    detectedBankName = detectBankName(text)
+                )
             }
             fileName.endsWith(".xlsx") || isZipBytes(bytes) -> {
                 val table = parseXlsxTable(bytes)
@@ -499,4 +505,27 @@ object StatementImporter {
 
     private fun isZipBytes(bytes: ByteArray): Boolean =
         bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+
+    internal fun detectBankName(text: String): String? {
+        val sample = text.take(2000).lowercase(Locale.ROOT)
+        val banks = listOf(
+            "trade republic" to "Trade Republic",
+            "fineco" to "Fineco",
+            "intesa sanpaolo" to "Intesa Sanpaolo",
+            "unicredit" to "UniCredit",
+            "revolut" to "Revolut",
+            "n26" to "N26",
+            "bbva" to "BBVA",
+            "illimity" to "Illimity",
+            "banca sella" to "Banca Sella",
+            "poste italiane" to "Poste Italiane",
+            "bancoposta" to "BancoPosta",
+            "postepay" to "Postepay",
+            "hype" to "Hype",
+            "ing bank" to "ING",
+            "bnl" to "BNL",
+            "credem" to "Credem"
+        )
+        return banks.firstOrNull { (key, _) -> sample.contains(key) }?.second
+    }
 }
