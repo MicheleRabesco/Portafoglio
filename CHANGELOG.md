@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-11
+
+### Fixed
+- `StatementImporter` / `WalletViewModel`: aggiornamento automatico del saldo attuale del conto al termine dell'importazione (da `SALDO FINALE` del PDF o dal delta dei movimenti importati).
+
 ## [1.3.4] - 2026-12-11
 
 ### Added

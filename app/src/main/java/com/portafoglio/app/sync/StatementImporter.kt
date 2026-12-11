@@ -39,7 +39,8 @@ data class ParsedStatementRow(
 sealed class StatementParseResult {
     data class Ready(
         val rows: List<ParsedStatementRow>,
-        val detectedBankName: String? = null
+        val detectedBankName: String? = null,
+        val detectedFinalBalanceCents: Long? = null
     ) : StatementParseResult()
     data class NeedsMapping(
         val headers: List<String>,
@@ -90,9 +91,11 @@ object StatementImporter {
                 val text = PDDocument.load(ByteArrayInputStream(bytes)).use { doc ->
                     PDFTextStripper().getText(doc)
                 }
+                val parsedRows = parsePdfText(text)
                 StatementParseResult.Ready(
-                    rows = parsePdfText(text),
-                    detectedBankName = detectBankName(text)
+                    rows = parsedRows,
+                    detectedBankName = detectBankName(text),
+                    detectedFinalBalanceCents = extractFinalBalanceCents(text)
                 )
             }
             fileName.endsWith(".xlsx") || isZipBytes(bytes) -> {
@@ -527,5 +530,14 @@ object StatementImporter {
             "credem" to "Credem"
         )
         return banks.firstOrNull { (key, _) -> sample.contains(key) }?.second
+    }
+
+    internal fun extractFinalBalanceCents(text: String): Long? {
+        val saldoFinaleRegex = Regex("""SALDO FINALE[^\d+-]*([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2})\s*€""", RegexOption.IGNORE_CASE)
+        saldoFinaleRegex.find(text)?.let { m ->
+            return parseAmountCents(m.groupValues[1])
+        }
+        val euroMatches = Regex("""([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2})\s*€""").findAll(text).toList()
+        return euroMatches.lastOrNull()?.let { parseAmountCents(it.groupValues[1]) }
     }
 }

@@ -67,7 +67,8 @@ class WalletViewModel(
 data class PendingStatementPreview(
     val rows: List<ParsedStatementRow>,
     val suggestedAccountName: String,
-    val selectedAccountId: Long
+    val selectedAccountId: Long,
+    val finalBalanceCents: Long? = null
 )
 
     private val _pendingMapping = MutableStateFlow<StatementParseResult.NeedsMapping?>(null)
@@ -369,7 +370,8 @@ data class PendingStatementPreview(
                         _pendingPreview.value = PendingStatementPreview(
                             rows = res.rows,
                             suggestedAccountName = suggestedName,
-                            selectedAccountId = accountId
+                            selectedAccountId = accountId,
+                            finalBalanceCents = res.detectedFinalBalanceCents
                         )
                     }
                     is StatementParseResult.NeedsMapping -> {
@@ -404,6 +406,19 @@ data class PendingStatementPreview(
                     )
                 }
                 val (imported, skipped) = StatementImporter.importRows(repo, targetAccountId, preview.rows)
+                if (preview.finalBalanceCents != null) {
+                    repo.updateSyncedBankBalance(targetAccountId, preview.finalBalanceCents)
+                } else {
+                    val delta = preview.rows.sumOf { r ->
+                        when (r.type) {
+                            com.portafoglio.app.data.local.TransactionType.INCOME -> r.amountCents
+                            com.portafoglio.app.data.local.TransactionType.EXPENSE -> -r.amountCents
+                            com.portafoglio.app.data.local.TransactionType.TRANSFER -> 0L
+                        }
+                    }
+                    val currentBal = accounts.value.firstOrNull { it.id == targetAccountId }?.balanceCents ?: 0L
+                    repo.updateSyncedBankBalance(targetAccountId, currentBal + delta)
+                }
                 _statusMessage.value = "Importati $imported movimenti su $cleanName" +
                     if (skipped > 0) " ($skipped duplicati saltati)" else ""
             } catch (e: Exception) {
