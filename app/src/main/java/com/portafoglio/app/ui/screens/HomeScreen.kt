@@ -240,8 +240,27 @@ fun HomeScreen(
                     ) {
                         items(accounts, key = { it.id }) { account ->
                             val isSelected = selectedAccountFilterId == account.id
+                            val monthStart = remember {
+                                java.util.Calendar.getInstance().apply {
+                                    set(java.util.Calendar.DAY_OF_MONTH, 1)
+                                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                                    set(java.util.Calendar.MINUTE, 0)
+                                    set(java.util.Calendar.SECOND, 0)
+                                    set(java.util.Calendar.MILLISECOND, 0)
+                                }.timeInMillis
+                            }
+                            val acctMonthInc = remember(transactions, account.id) {
+                                transactions.filter { it.accountId == account.id && it.timestamp >= monthStart && it.type == TransactionType.INCOME }
+                                    .sumOf { it.amountCents }
+                            }
+                            val acctMonthExp = remember(transactions, account.id) {
+                                transactions.filter { it.accountId == account.id && it.timestamp >= monthStart && it.type == TransactionType.EXPENSE }
+                                    .sumOf { it.amountCents }
+                            }
                             AccountCard(
                                 account = account,
+                                monthIncomeCents = acctMonthInc,
+                                monthExpenseCents = acctMonthExp,
                                 hideBalance = hideBalances,
                                 isSelected = isSelected,
                                 onClick = {
@@ -422,6 +441,8 @@ fun HomeScreen(
 @Composable
 private fun AccountCard(
     account: AccountEntity,
+    monthIncomeCents: Long,
+    monthExpenseCents: Long,
     hideBalance: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -430,8 +451,8 @@ private fun AccountCard(
     val accent = Color(account.colorHex)
     Card(
         modifier = Modifier
-            .width(172.dp)
-            .height(114.dp)
+            .width(184.dp)
+            .height(126.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         border = if (isSelected) BorderStroke(2.dp, WalletTeal) else null,
@@ -496,6 +517,13 @@ private fun AccountCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
+                )
+                Text(
+                    text = if (hideBalance) "+••••  -••••" else "+${formatEuro(monthIncomeCents)}  -${formatEuro(monthExpenseCents)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

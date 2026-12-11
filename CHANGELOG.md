@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.9] - 2026-12-11
+
+### Added
+- `HomeScreen`: mostrato il riepilogo mensile **Entrate / Uscite** specifico di ciascun conto direttamente dentro ogni `AccountCard`.
+
 ## [1.3.8] - 2026-12-11
 
 ### Added
