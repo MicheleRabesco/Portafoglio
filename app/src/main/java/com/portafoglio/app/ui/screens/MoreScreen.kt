@@ -144,63 +144,6 @@ fun MoreScreen(
             Text("Banche & Impostazioni", style = MaterialTheme.typography.headlineMedium)
         }
 
-        // Card 1: Auto-Sync da Notifiche App Bancarie
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(WalletTeal.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = WalletTeal)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Sync Notifiche Bancarie", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (hasNotificationAccess)
-                                    "Permesso attivo. Le notifiche di Intesa, UniCredit, Revolut, Fineco, N26, PostePay, Google Wallet e Satispay aggiornano il saldo in automatico."
-                                else
-                                    "Attiva l'accesso alle notifiche per registrare spese ed entrate dalle notifiche delle tue app bancarie.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (hasNotificationAccess) "Gestisci Permesso Notifiche" else "Attiva Permesso Notifiche")
-                    }
-
-                    if (notificationLogs.isNotEmpty()) {
-                        HorizontalDivider()
-                        Text("Ultime notifiche rilevate:", style = MaterialTheme.typography.labelMedium)
-                        notificationLogs.take(5).forEach { log ->
-                            Text(
-                                text = "â€¢ [${formatTime(log.timestamp)}] ${log.summary} â†’ ${log.status}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         // Card 2: Importa Estratto Conto (CSV / Excel / PDF)
         item {
             Card(
@@ -229,29 +172,32 @@ fun MoreScreen(
                         }
                     }
 
-                    if (accounts.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            accounts.take(3).forEach { acct ->
-                                FilterChip(
-                                    selected = selectedStatementAccountId == acct.id,
-                                    onClick = { selectedStatementAccountId = acct.id },
-                                    label = { Text(acct.name, maxLines = 1, fontSize = 12.sp) }
-                                )
-                            }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedStatementAccountId == 0L,
+                            onClick = { selectedStatementAccountId = 0L },
+                            label = { Text("+ Auto dal file", maxLines = 1, fontSize = 12.sp) }
+                        )
+                        accounts.take(2).forEach { acct ->
+                            FilterChip(
+                                selected = selectedStatementAccountId == acct.id,
+                                onClick = { selectedStatementAccountId = acct.id },
+                                label = { Text(acct.name, maxLines = 1, fontSize = 12.sp) }
+                            )
                         }
                     }
 
                     Button(
                         onClick = {
-                            if (accounts.isEmpty()) {
-                                viewModel.showMessage("Crea prima almeno un conto")
-                            } else {
+                            runCatching {
                                 onPickPemFile?.invoke { uri ->
                                     uri?.let { viewModel.importStatementUri(context, it, selectedStatementAccountId) }
-                                }
+                                } ?: viewModel.showMessage("Selettore file non collegato")
+                            }.onFailure { err ->
+                                viewModel.showMessage("Errore selettore file: ${err.javaClass.simpleName}")
                             }
                         },
                         modifier = Modifier.fillMaxWidth()

@@ -342,14 +342,33 @@ class WalletViewModel(
     fun importStatementUri(context: Context, uri: Uri, accountId: Long) {
         viewModelScope.launch {
             try {
-                when (val res = StatementImporter.parseUri(context, uri, accountId)) {
+                val targetAccountId = if (accountId > 0L) {
+                    accountId
+                } else {
+                    val rawName = runCatching {
+                        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    }.getOrNull() ?: uri.lastPathSegment ?: "Conto Bancario"
+                    val cleanName = rawName.substringBeforeLast('.').replace('_', ' ').trim().take(24).ifBlank { "Conto Bancario" }
+                    val existing = accounts.value.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                    existing?.id ?: repo.saveAccount(
+                        AccountEntity(
+                            name = cleanName,
+                            type = AccountType.BANK,
+                            balanceCents = 0L,
+                            colorHex = 0xFF1E88E5,
+                            iconName = "account_balance"
+                        )
+                    )
+                }
+                when (val res = StatementImporter.parseUri(context, uri, targetAccountId)) {
                     is StatementParseResult.Ready -> {
-                        val (imported, skipped) = StatementImporter.importRows(repo, accountId, res.rows)
+                        val (imported, skipped) = StatementImporter.importRows(repo, targetAccountId, res.rows)
                         _statusMessage.value = "Importati $imported movimenti" +
                             if (skipped > 0) " ($skipped duplicati saltati)" else ""
                     }
                     is StatementParseResult.NeedsMapping -> {
-                        pendingMappingAccountId = accountId
+                        pendingMappingAccountId = targetAccountId
                         _pendingMapping.value = res
                     }
                 }

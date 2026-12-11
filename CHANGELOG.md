@@ -6,6 +6,15 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-11
+
+### Fixed
+- `MoreScreen`: protetto il selettore file estratti conto con `runCatching` per evitare crash.
+
+### Changed
+- `WalletViewModel` / `MoreScreen`: aggiunta opzione **+ Auto dal file** per creare/riutilizzare automaticamente il conto dal nome del file al primo import.
+- Rimossa la lettura notifiche bancarie da `AndroidManifest.xml` e `MoreScreen.kt`.
+
 ## [1.3.0] - 2026-12-11
 
 ### Changed
