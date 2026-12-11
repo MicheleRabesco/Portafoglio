@@ -143,6 +143,50 @@ fun AnalyticsScreen(viewModel: WalletViewModel) {
         item {
             Text("Statistiche", style = MaterialTheme.typography.headlineMedium)
         }
+        item {
+            val transferTotal = remember(filteredTxs) {
+                filteredTxs.filter { it.type == TransactionType.TRANSFER }.sumOf { it.amountCents }
+            }
+            val savingsRate = if (totalIncome > 0L) {
+                (((totalIncome - totalExpense).toDouble() / totalIncome.toDouble()) * 100.0).toInt()
+            } else 0
+            val verdict = when {
+                totalIncome == 0L && totalExpense == 0L -> "Importa gli estratti conto per vedere l'analisi."
+                savingsRate >= 20 -> "Ottimo: tasso di risparmio del $savingsRate%."
+                savingsRate >= 0 -> "In positivo ($savingsRate%), ma margine ridotto."
+                else -> "Attenzione: uscite superiori alle entrate ($savingsRate%)."
+            }
+            val prevMonthExp = monthlyTrend.dropLast(1).lastOrNull()?.expenseCents ?: 0L
+            val currMonthExp = monthlyTrend.lastOrNull()?.expenseCents ?: 0L
+            val expDeltaPct = if (prevMonthExp > 0L) {
+                (((currMonthExp - prevMonthExp).toDouble() / prevMonthExp.toDouble()) * 100.0).toInt()
+            } else null
+
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Analisi Obiettiva (esclusi giroconti)", style = MaterialTheme.typography.titleMedium)
+                    Text(verdict, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (expDeltaPct != null) {
+                        val sign = if (expDeltaPct >= 0) "+" else ""
+                        Text(
+                            "Spese vs mese precedente: $sign$expDeltaPct%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (expDeltaPct > 10) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (transferTotal > 0L) {
+                        Text(
+                            "Giroconti tra conti esclusi dal calcolo: ${formatCurrency(transferTotal, hideBalances)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -6,6 +6,15 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-11
+
+### Changed
+- Rimossa completamente l'integrazione Enable Banking (`EnableBankingClient`, UI e deep link).
+
+### Added
+- `StatementImporter`: importatore estratti conto multi-banca per **CSV**, **Excel (`.xlsx`)** e **PDF (`.pdf`)** con auto-rilevamento colonne, mappatura salvabile per conto, deduplicazione e riconoscimento automatico dei **giroconti** (`TransactionType.TRANSFER`).
+- `AnalyticsScreen`: aggiunta card **Analisi Obiettiva** con tasso di risparmio, confronto spese col mese precedente ed esclusione esplicita dei giroconti tra conti.
+
 ## [1.2.10] - 2026-12-10
 
 ### Fixed

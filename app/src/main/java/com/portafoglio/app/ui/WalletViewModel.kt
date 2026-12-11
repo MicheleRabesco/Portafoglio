@@ -7,11 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.portafoglio.app.BuildConfig
 import com.portafoglio.app.data.local.*
 import com.portafoglio.app.data.repository.WalletRepository
+import android.net.Uri
 import com.portafoglio.app.sync.AppUpdateInfo
+import com.portafoglio.app.sync.ColumnMapping
+import com.portafoglio.app.sync.StatementImporter
+import com.portafoglio.app.sync.StatementParseResult
 import com.portafoglio.app.sync.AppUpdater
 import com.portafoglio.app.sync.BankSyncWorker
-import com.portafoglio.app.sync.EnableBankingClient
-import com.portafoglio.app.sync.EnableBankingInstitution
 import com.portafoglio.app.sync.NotificationLogEntry
 import com.portafoglio.app.sync.NotificationSyncLog
 import com.portafoglio.app.ui.theme.ThemeMode
@@ -61,11 +63,9 @@ class WalletViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
-    private val _isSyncingBank = MutableStateFlow(false)
-    val isSyncingBank: StateFlow<Boolean> = _isSyncingBank.asStateFlow()
-
-    private val _bankInstitutions = MutableStateFlow<List<EnableBankingInstitution>>(emptyList())
-    val bankInstitutions: StateFlow<List<EnableBankingInstitution>> = _bankInstitutions.asStateFlow()
+    private val _pendingMapping = MutableStateFlow<StatementParseResult.NeedsMapping?>(null)
+    val pendingMapping: StateFlow<StatementParseResult.NeedsMapping?> = _pendingMapping.asStateFlow()
+    private var pendingMappingAccountId: Long = 0L
 
     private val _updateInfo = MutableStateFlow<AppUpdateInfo?>(null)
     val updateInfo: StateFlow<AppUpdateInfo?> = _updateInfo.asStateFlow()
@@ -339,65 +339,45 @@ class WalletViewModel(
         }
     }
 
-    fun loadEnableBankingInstitutions(context: Context, appId: String, privateKeyPem: String) {
+    fun importStatementUri(context: Context, uri: Uri, accountId: Long) {
         viewModelScope.launch {
-            _isSyncingBank.value = true
             try {
-                EnableBankingClient.saveCredentials(context, appId, privateKeyPem)
-                _bankInstitutions.value = EnableBankingClient.fetchItalianInstitutions(appId.trim(), privateKeyPem.trim())
-                _statusMessage.value = "Trovate ${_bankInstitutions.value.size} banche italiane"
+                when (val res = StatementImporter.parseUri(context, uri, accountId)) {
+                    is StatementParseResult.Ready -> {
+                        val (imported, skipped) = StatementImporter.importRows(repo, accountId, res.rows)
+                        _statusMessage.value = "Importati $imported movimenti" +
+                            if (skipped > 0) " ($skipped duplicati saltati)" else ""
+                    }
+                    is StatementParseResult.NeedsMapping -> {
+                        pendingMappingAccountId = accountId
+                        _pendingMapping.value = res
+                    }
+                }
             } catch (e: Exception) {
-                _statusMessage.value = e.message ?: "Errore connessione Enable Banking"
-            } finally {
-                _isSyncingBank.value = false
+                _statusMessage.value = e.message ?: "Errore lettura estratto conto"
             }
         }
     }
 
-    fun startEnableBankingLink(
-        context: Context,
-        institution: EnableBankingInstitution,
-        onConsentUrl: (String) -> Unit
-    ) {
+    fun confirmStatementMapping(context: Context, mapping: ColumnMapping) {
+        val current = _pendingMapping.value ?: return
+        val accountId = pendingMappingAccountId
+        _pendingMapping.value = null
         viewModelScope.launch {
-            _isSyncingBank.value = true
             try {
-                val url = EnableBankingClient.createBankConsentLink(context, institution)
-                onConsentUrl(url)
+                StatementImporter.saveMappingForAccount(context, accountId, mapping)
+                val rows = StatementImporter.applyMapping(current.allRows, mapping)
+                val (imported, skipped) = StatementImporter.importRows(repo, accountId, rows)
+                _statusMessage.value = "Importati $imported movimenti" +
+                    if (skipped > 0) " ($skipped duplicati saltati)" else ""
             } catch (e: Exception) {
-                _statusMessage.value = e.message ?: "Errore avvio collegamento"
-            } finally {
-                _isSyncingBank.value = false
+                _statusMessage.value = e.message ?: "Errore importazione estratto conto"
             }
         }
     }
 
-    fun completeEnableBankingAuth(context: Context, authCode: String) {
-        viewModelScope.launch {
-            _isSyncingBank.value = true
-            try {
-                val count = EnableBankingClient.completeBankAuth(context, authCode, repo)
-                _statusMessage.value = if (count > 0) "Banca collegata: $count conti sincronizzati!" else "Collegamento completato"
-            } catch (e: Exception) {
-                _statusMessage.value = e.message ?: "Errore completamento collegamento"
-            } finally {
-                _isSyncingBank.value = false
-            }
-        }
-    }
-
-    fun syncBankAccountsNow(context: Context) {
-        viewModelScope.launch {
-            _isSyncingBank.value = true
-            try {
-                val count = EnableBankingClient.syncLinkedBankAccounts(context, repo)
-                _statusMessage.value = if (count > 0) "$count conti sincronizzati!" else "Nessun conto collegato"
-            } catch (e: Exception) {
-                _statusMessage.value = e.message ?: "Errore sincronizzazione"
-            } finally {
-                _isSyncingBank.value = false
-            }
-        }
+    fun dismissStatementMapping() {
+        _pendingMapping.value = null
     }
 
     suspend fun exportCsv(): String = repo.exportTransactionsCsv()

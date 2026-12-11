@@ -1,4 +1,4 @@
-package com.portafoglio.app.ui.screens
+﻿package com.portafoglio.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
@@ -32,7 +32,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.portafoglio.app.BuildConfig
 import com.portafoglio.app.data.local.CategoryType
 import com.portafoglio.app.sync.BankNotificationListenerService
-import com.portafoglio.app.sync.EnableBankingClient
+import com.portafoglio.app.sync.ColumnMapping
 import com.portafoglio.app.ui.WalletViewModel
 import com.portafoglio.app.ui.components.formatTime
 import com.portafoglio.app.ui.security.BiometricHelper
@@ -56,8 +56,7 @@ fun MoreScreen(
     val backgroundBankSyncEnabled by viewModel.backgroundBankSyncEnabled.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val categories by viewModel.categories.collectAsState()
-    val isSyncing by viewModel.isSyncingBank.collectAsState()
-    val bankInstitutions by viewModel.bankInstitutions.collectAsState()
+    val pendingMapping by viewModel.pendingMapping.collectAsState()
     val notificationLogs by viewModel.notificationLogs.collectAsState()
     val updateInfo by viewModel.updateInfo.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
@@ -78,14 +77,7 @@ fun MoreScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var appId by remember { mutableStateOf(EnableBankingClient.getAppId(context)) }
-    var privateKeyPem by remember { mutableStateOf(EnableBankingClient.getPrivateKeyPem(context)) }
-    val activeSessionId = remember(isSyncing) { EnableBankingClient.getActiveSessionId(context) }
-    val activeInstName = remember(isSyncing) { EnableBankingClient.getActiveInstitutionName(context) }
-
-    var showBankSetupDialog by remember { mutableStateOf(false) }
-    var showBankPicker by remember { mutableStateOf(false) }
-    var showManualAuthCodeDialog by remember { mutableStateOf(false) }
+    var selectedStatementAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
     var showImportCsvDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
@@ -230,7 +222,7 @@ fun MoreScreen(
                         Text("Ultime notifiche rilevate:", style = MaterialTheme.typography.labelMedium)
                         notificationLogs.take(5).forEach { log ->
                             Text(
-                                text = "• [${formatTime(log.timestamp)}] ${log.summary} → ${log.status}",
+                                text = "â€¢ [${formatTime(log.timestamp)}] ${log.summary} â†’ ${log.status}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -242,7 +234,7 @@ fun MoreScreen(
             }
         }
 
-        // Card 2: Collegamento Reale Open Banking PSD2 (Enable Banking)
+        // Card 2: Importa Estratto Conto (CSV / Excel / PDF)
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -261,52 +253,43 @@ fun MoreScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Open Banking PSD2 (Enable Banking)", style = MaterialTheme.typography.titleMedium)
+                            Text("Importa Estratto Conto", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                if (activeSessionId.isNotBlank()) "Banca collegata: $activeInstName"
-                                else "Collega il tuo conto bancario reale gratis per uso personale tramite Enable Banking PSD2.",
+                                "Carica CSV, Excel (.xlsx) o PDF di fine mese. I giroconti tra conti vengono riconosciuti automaticamente.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { showBankSetupDialog = true },
-                            modifier = Modifier.weight(1f)
+                    if (accounts.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("1. API & Banca", fontSize = 12.sp)
-                        }
-                        Button(
-                            onClick = { viewModel.syncBankAccountsNow(context) },
-                            enabled = !isSyncing && activeSessionId.isNotBlank(),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            if (isSyncing) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                            } else {
-                                Text("2. Sincronizza", fontSize = 12.sp)
+                            accounts.take(3).forEach { acct ->
+                                FilterChip(
+                                    selected = selectedStatementAccountId == acct.id,
+                                    onClick = { selectedStatementAccountId = acct.id },
+                                    label = { Text(acct.name, maxLines = 1, fontSize = 12.sp) }
+                                )
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+
+                    Button(
+                        onClick = {
+                            if (accounts.isEmpty()) {
+                                viewModel.showMessage("Crea prima almeno un conto")
+                            } else {
+                                onPickPemFile?.invoke { uri ->
+                                    uri?.let { viewModel.importStatementUri(context, it, selectedStatementAccountId) }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Sync automatico ogni 6h", style = MaterialTheme.typography.bodyMedium)
-                        Switch(
-                            checked = backgroundBankSyncEnabled,
-                            enabled = activeSessionId.isNotBlank(),
-                            onCheckedChange = { viewModel.setBackgroundBankSyncEnabled(context, it) }
-                        )
-                    }
-                    TextButton(
-                        onClick = { showManualAuthCodeDialog = true },
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("Il browser non reindirizza? Incolla URL/codice", fontSize = 11.sp)
+                        Text("Seleziona file (CSV / XLSX / PDF)")
                     }
                 }
             }
@@ -475,172 +458,34 @@ fun MoreScreen(
         item { Spacer(Modifier.height(72.dp)) }
     }
 
-    // Dialog: Setup Enable Banking API & Carica Banche
-    if (showBankSetupDialog) {
+    pendingMapping?.let { mappingState ->
+        var dateCol by remember(mappingState) { mutableStateOf(mappingState.suggested.dateCol) }
+        var descCol by remember(mappingState) { mutableStateOf(mappingState.suggested.descCol) }
+        var amountCol by remember(mappingState) { mutableStateOf(mappingState.suggested.amountCol ?: 0) }
         AlertDialog(
-            onDismissRequest = { showBankSetupDialog = false },
-            title = { Text("Configura Enable Banking PSD2") },
+            onDismissRequest = { viewModel.dismissStatementMapping() },
+            title = { Text("Associa Colonne Banca") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Inserisci Application ID e carica la chiave privata .pem generata su enablebanking.com (Redirect URL: https://portafoglio.app/callback):",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = appId,
-                        onValueChange = { appId = it },
-                        label = { Text("Application ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                runCatching {
-                                    if (onPickPemFile != null) {
-                                        onPickPemFile { uri -> handlePemUri(uri) }
-                                    } else {
-                                        pemFilePicker.launch("*/*")
-                                    }
-                                }.onFailure { firstErr ->
-                                    viewModel.showMessage("Selettore file non disponibile (${firstErr.javaClass.simpleName}): usa Incolla da Appunti")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (privateKeyPem.isBlank()) "File .pem" else "PEM ✓", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val clip = clipboardManager.getText()?.text
-                                if (!clip.isNullOrBlank()) {
-                                    privateKeyPem = clip
-                                    viewModel.showMessage("Chiave PEM incollata dagli appunti!")
-                                } else {
-                                    viewModel.showMessage("Appunti vuoti")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Incolla PEM", fontSize = 12.sp)
-                        }
+                    Text("Tocca per cambiare la colonna corrispondente (verrà salvata per questo conto):", style = MaterialTheme.typography.bodySmall)
+                    val headers = mappingState.headers
+                    OutlinedButton(onClick = { dateCol = (dateCol + 1) % headers.size }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Data: ${headers.getOrElse(dateCol) { "-" }}")
                     }
-                    OutlinedTextField(
-                        value = privateKeyPem,
-                        onValueChange = { privateKeyPem = it },
-                        label = { Text("Oppure incolla chiave privata PEM") },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    OutlinedButton(onClick = { descCol = (descCol + 1) % headers.size }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Descrizione: ${headers.getOrElse(descCol) { "-" }}")
+                    }
+                    OutlinedButton(onClick = { amountCol = (amountCol + 1) % headers.size }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Importo: ${headers.getOrElse(amountCol) { "-" }}")
+                    }
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        when {
-                            appId.isBlank() -> viewModel.showMessage("Inserisci l'Application ID")
-                            privateKeyPem.isBlank() -> viewModel.showMessage("Carica o incolla la chiave privata .pem")
-                            else -> {
-                                viewModel.loadEnableBankingInstitutions(context, appId, privateKeyPem)
-                                showBankSetupDialog = false
-                                showBankPicker = true
-                            }
-                        }
-                    }
-                ) { Text("Carica Banche IT") }
+                Button(onClick = {
+                    viewModel.confirmStatementMapping(context, ColumnMapping(dateCol = dateCol, descCol = descCol, amountCol = amountCol))
+                }) { Text("Importa") }
             },
-            dismissButton = { TextButton(onClick = { showBankSetupDialog = false }) { Text("Annulla") } }
-        )
-    }
-
-    // Dialog: Scegli Banca Reale da Enable Banking
-    if (showBankPicker && bankInstitutions.isNotEmpty()) {
-        var filterText by remember { mutableStateOf("") }
-        val filtered = remember(bankInstitutions, filterText) {
-            if (filterText.isBlank()) bankInstitutions
-            else bankInstitutions.filter { it.name.contains(filterText, ignoreCase = true) }
-        }
-        AlertDialog(
-            onDismissRequest = { showBankPicker = false },
-            title = { Text("Scegli la tua Banca") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = filterText,
-                        onValueChange = { filterText = it },
-                        label = { Text("Cerca banca...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                        items(filtered) { inst ->
-                            ListItem(
-                                headlineContent = { Text(inst.name, fontWeight = FontWeight.Medium) },
-                                supportingContent = { if (inst.bic.isNotBlank()) Text("BIC: ${inst.bic}") },
-                                modifier = Modifier.clickable {
-                                    viewModel.startEnableBankingLink(context, inst) { consentUrl ->
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(consentUrl)))
-                                        }.onFailure {
-                                            viewModel.showMessage("Nessun browser disponibile per aprire il link di consenso")
-                                        }
-                                    }
-                                    showBankPicker = false
-                                }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showBankPicker = false }) { Text("Chiudi") } }
-        )
-    }
-
-    // Dialog: Completa collegamento Enable Banking manualmente
-    if (showManualAuthCodeDialog) {
-        var callbackInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showManualAuthCodeDialog = false },
-            title = { Text("Completa Collegamento") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Dopo l'accesso in banca, se il browser si ferma su portafoglio.app/callback?code=..., copia l'intero URL dalla barra del browser e incollalo qui:",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = callbackInput,
-                        onValueChange = { callbackInput = it },
-                        label = { Text("URL di ritorno o codice") },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = callbackInput.isNotBlank(),
-                    onClick = {
-                        val trimmed = callbackInput.trim()
-                        val code = if (trimmed.contains("code=")) {
-                            runCatching { Uri.parse(trimmed).getQueryParameter("code") }.getOrNull() ?: trimmed
-                        } else {
-                            trimmed
-                        }
-                        if (code.isNotBlank()) {
-                            viewModel.completeEnableBankingAuth(context, code)
-                            showManualAuthCodeDialog = false
-                        }
-                    }
-                ) { Text("Completa") }
-            },
-            dismissButton = { TextButton(onClick = { showManualAuthCodeDialog = false }) { Text("Annulla") } }
+            dismissButton = { TextButton(onClick = { viewModel.dismissStatementMapping() }) { Text("Annulla") } }
         )
     }
 

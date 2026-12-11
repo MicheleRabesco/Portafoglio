@@ -43,7 +43,6 @@ private enum class NavTab(val route: String, val label: String, val icon: ImageV
 }
 
 class MainActivity : FragmentActivity() {
-    private val pendingBankCallbackCode = mutableStateOf<String?>(null)
     private var onPemPicked: ((android.net.Uri?) -> Unit)? = null
     private val pemPickerLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
@@ -52,7 +51,6 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleBankCallbackIntent(intent)
         val app = application as PortafoglioApplication
 
         setContent {
@@ -85,13 +83,6 @@ class MainActivity : FragmentActivity() {
                     snackbarHostState.showSnackbar(msg)
                     viewModel.clearStatusMessage()
                 }
-            }
-
-            val callbackCode by pendingBankCallbackCode
-            LaunchedEffect(callbackCode) {
-                val code = callbackCode ?: return@LaunchedEffect
-                pendingBankCallbackCode.value = null
-                viewModel.completeEnableBankingAuth(this@MainActivity, code)
             }
 
             WalletFlowTheme(themeMode = themeMode) {
@@ -218,24 +209,6 @@ class MainActivity : FragmentActivity() {
                         }
                     )
                 }
-            }
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleBankCallbackIntent(intent)
-    }
-
-    private fun handleBankCallbackIntent(intent: Intent?) {
-        val data = intent?.data ?: return
-        val isCustomScheme = data.scheme == "portafoglio" && data.host == "callback"
-        val isHttpsCallback = data.scheme == "https" && data.host == "portafoglio.app" && data.path?.startsWith("/callback") == true
-        if (isCustomScheme || isHttpsCallback) {
-            val code = data.getQueryParameter("code")
-            if (!code.isNullOrBlank()) {
-                pendingBankCallbackCode.value = code
             }
         }
     }
