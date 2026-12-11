@@ -45,7 +45,7 @@ private enum class NavTab(val route: String, val label: String, val icon: ImageV
 class MainActivity : FragmentActivity() {
     private var onPemPicked: ((android.net.Uri?) -> Unit)? = null
     private val pemPickerLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri -> onPemPicked?.invoke(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -192,7 +192,7 @@ class MainActivity : FragmentActivity() {
                                 viewModel = viewModel,
                                 onPickPemFile = { callback ->
                                     onPemPicked = callback
-                                    pemPickerLauncher.launch("*/*")
+                                    pemPickerLauncher.launch(arrayOf("*/*"))
                                 }
                             )
                         }

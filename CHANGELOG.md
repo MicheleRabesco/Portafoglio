@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-11
+
+### Fixed
+- `MainActivity`: usato `ActivityResultContracts.OpenDocument()` con `androidx.fragment:fragment-ktx:1.8.5` per risolvere `IllegalArgumentException` sul selettore file.
+
 ## [1.3.1] - 2026-12-11
 
 ### Fixed

@@ -197,7 +197,7 @@ fun MoreScreen(
                                     uri?.let { viewModel.importStatementUri(context, it, selectedStatementAccountId) }
                                 } ?: viewModel.showMessage("Selettore file non collegato")
                             }.onFailure { err ->
-                                viewModel.showMessage("Errore selettore file: ${err.javaClass.simpleName}")
+                                viewModel.showMessage("Errore selettore file: ${err.javaClass.simpleName}: ${err.message}")
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
