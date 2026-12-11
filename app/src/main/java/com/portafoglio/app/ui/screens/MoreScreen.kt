@@ -82,39 +82,6 @@ fun MoreScreen(
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
-    fun handlePemUri(uri: Uri?) {
-        uri ?: return
-        val content = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { r -> r.readText() }
-        }.getOrNull()
-        if (!content.isNullOrBlank()) {
-            privateKeyPem = content
-            if (appId.isBlank()) {
-                val displayName = runCatching {
-                    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                }.getOrNull()
-                val uuidRegex = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-                val matchedUuid = uuidRegex.find(displayName.orEmpty())?.value
-                    ?: uuidRegex.find(uri.lastPathSegment.orEmpty())?.value
-                if (!matchedUuid.isNullOrBlank()) {
-                    appId = matchedUuid
-                }
-            }
-            viewModel.showMessage("Chiave .pem caricata!")
-        } else {
-            viewModel.showMessage("Impossibile leggere il file .pem")
-        }
-    }
-
-    val pemFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri -> handlePemUri(uri) }
-
-    val pemFallbackPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result -> handlePemUri(result.data?.data) }
-
     val jsonFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->

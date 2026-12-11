@@ -16,18 +16,7 @@ class BankSyncWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result {
-        val app = applicationContext as? PortafoglioApplication ?: return Result.failure()
-        val sessionId = EnableBankingClient.getActiveSessionId(applicationContext)
-        if (sessionId.isBlank()) return Result.success()
-
-        return runCatching {
-            EnableBankingClient.syncLinkedBankAccounts(applicationContext, app.repository)
-            Result.success()
-        }.getOrElse {
-            Result.retry()
-        }
-    }
+    override suspend fun doWork(): Result = Result.success()
 
     companion object {
         private const val WORK_NAME = "portafoglio_enablebanking_sync"

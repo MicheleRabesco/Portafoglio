@@ -179,7 +179,7 @@ fun AnalyticsScreen(viewModel: WalletViewModel) {
                     }
                     if (transferTotal > 0L) {
                         Text(
-                            "Giroconti tra conti esclusi dal calcolo: ${formatCurrency(transferTotal, hideBalances)}",
+                            "Giroconti tra conti esclusi dal calcolo: ${formatEuro(transferTotal, hideBalances)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
