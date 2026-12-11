@@ -6,6 +6,12 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-11
+
+### Fixed
+- `StatementImporter`: rilevamento automatico di `Trade Republic` anche per i file CSV (`account_type` + `asset_class` + `counterparty_iban`).
+- `WalletViewModel`: incluso il segno reale dei giroconti (`signedAmountCents`) nel calcolo del saldo attuale del conto.
+
 ## [1.3.5] - 2026-12-11
 
 ### Fixed

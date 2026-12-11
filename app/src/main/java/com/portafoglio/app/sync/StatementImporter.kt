@@ -33,7 +33,8 @@ data class ParsedStatementRow(
     val dateLabel: String,
     val description: String,
     val amountCents: Long,
-    val type: TransactionType
+    val type: TransactionType,
+    val signedAmountCents: Long = if (type == TransactionType.EXPENSE) -amountCents else amountCents
 )
 
 sealed class StatementParseResult {
@@ -105,7 +106,10 @@ object StatementImporter {
             else -> {
                 val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
                 val table = parseCsvTable(text)
-                processTable(context, accountId, table)
+                val res = processTable(context, accountId, table)
+                if (res is StatementParseResult.Ready) {
+                    res.copy(detectedBankName = detectBankName(text))
+                } else res
             }
         }
     }
@@ -141,7 +145,8 @@ object StatementImporter {
                     dateLabel = dateStr,
                     description = desc.take(60),
                     amountCents = abs(cents),
-                    type = type
+                    type = type,
+                    signedAmountCents = cents
                 )
             )
         }
@@ -511,6 +516,9 @@ object StatementImporter {
 
     internal fun detectBankName(text: String): String? {
         val sample = text.take(2000).lowercase(Locale.ROOT)
+        if (sample.contains("account_type") && sample.contains("asset_class") && sample.contains("counterparty_iban")) {
+            return "Trade Republic"
+        }
         val banks = listOf(
             "trade republic" to "Trade Republic",
             "fineco" to "Fineco",

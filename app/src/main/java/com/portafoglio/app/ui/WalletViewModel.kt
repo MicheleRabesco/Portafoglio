@@ -409,13 +409,7 @@ data class PendingStatementPreview(
                 if (preview.finalBalanceCents != null) {
                     repo.updateSyncedBankBalance(targetAccountId, preview.finalBalanceCents)
                 } else {
-                    val delta = preview.rows.sumOf { r ->
-                        when (r.type) {
-                            com.portafoglio.app.data.local.TransactionType.INCOME -> r.amountCents
-                            com.portafoglio.app.data.local.TransactionType.EXPENSE -> -r.amountCents
-                            com.portafoglio.app.data.local.TransactionType.TRANSFER -> 0L
-                        }
-                    }
+                    val delta = preview.rows.sumOf { it.signedAmountCents }
                     val currentBal = accounts.value.firstOrNull { it.id == targetAccountId }?.balanceCents ?: 0L
                     repo.updateSyncedBankBalance(targetAccountId, currentBal + delta)
                 }
