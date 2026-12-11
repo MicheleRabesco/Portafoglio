@@ -425,6 +425,13 @@ data class PendingStatementPreview(
         _pendingPreview.value = null
     }
 
+    fun clearAllTransactions() {
+        viewModelScope.launch {
+            transactions.value.forEach { repo.deleteTransaction(it) }
+            _statusMessage.value = "Tutti i movimenti eliminati"
+        }
+    }
+
     fun confirmStatementMapping(context: Context, mapping: ColumnMapping) {
         val current = _pendingMapping.value ?: return
         val accountId = pendingMappingAccountId

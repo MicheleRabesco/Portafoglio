@@ -82,6 +82,7 @@ fun MoreScreen(
     var showImportCsvDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
+    var showClearTxsConfirm by remember { mutableStateOf(false) }
 
     val jsonFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -204,6 +205,13 @@ fun MoreScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Seleziona file (CSV / XLSX / PDF)")
+                    }
+
+                    OutlinedButton(
+                        onClick = { showClearTxsConfirm = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Svuota tutti i movimenti", color = ExpenseRed)
                     }
                 }
             }
@@ -370,6 +378,23 @@ fun MoreScreen(
         }
 
         item { Spacer(Modifier.height(72.dp)) }
+    }
+
+    if (showClearTxsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearTxsConfirm = false },
+            title = { Text("Svuota tutti i movimenti") },
+            text = { Text("Vuoi eliminare tutti i movimenti salvati nel database? Potrai poi re-importare gli estratti conto da zero.") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.clearAllTransactions()
+                    showClearTxsConfirm = false
+                }) { Text("Elimina tutto") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearTxsConfirm = false }) { Text("Annulla") }
+            }
+        )
     }
 
     pendingPreview?.let { preview ->

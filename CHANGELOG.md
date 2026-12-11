@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-11
+
+### Added
+- `MoreScreen` / `WalletViewModel`: aggiunto pulsante **Svuota tutti i movimenti** (con conferma) per ripulire il database prima di re-importare gli estratti conto.
+
 ## [1.3.7] - 2026-12-11
 
 ### Fixed
