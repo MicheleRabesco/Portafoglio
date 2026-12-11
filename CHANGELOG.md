@@ -6,6 +6,11 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/)
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-11
+
+### Fixed
+- `StatementImporter`: data priorità a `detectMapping(headers)` rispetto alla mappatura salvata per `accountId == 0L`, evitando che un vecchio profilo leggesse `mcc_code` (`5813`) come importo.
+
 ## [1.3.6] - 2026-12-11
 
 ### Fixed

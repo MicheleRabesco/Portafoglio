@@ -196,14 +196,14 @@ object StatementImporter {
     ): StatementParseResult {
         if (table.isEmpty()) throw IllegalStateException("File vuoto o non leggibile")
         val headers = table.first()
-        val saved = getSavedMappingForAccount(context, accountId)
-        if (saved != null && saved.dateCol < headers.size && saved.descCol < headers.size) {
-            val rows = applyMapping(table, saved)
-            if (rows.isNotEmpty()) return StatementParseResult.Ready(rows)
-        }
         val suggested = detectMapping(headers)
         if (suggested != null) {
             val rows = applyMapping(table, suggested)
+            if (rows.isNotEmpty()) return StatementParseResult.Ready(rows)
+        }
+        val saved = if (accountId > 0L) getSavedMappingForAccount(context, accountId) else null
+        if (saved != null && saved.dateCol < headers.size && saved.descCol < headers.size) {
+            val rows = applyMapping(table, saved)
             if (rows.isNotEmpty()) return StatementParseResult.Ready(rows)
         }
         val fallback = ColumnMapping(
