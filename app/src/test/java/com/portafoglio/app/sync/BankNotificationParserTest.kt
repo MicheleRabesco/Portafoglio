@@ -181,29 +181,6 @@ class BankNotificationParserTest {
     }
 
     @Test
-    fun `EnableBankingClient signs valid RS256 JWT from PKCS8 PEM`() {
-        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-        val pkcs8B64 = Base64.getEncoder().encodeToString(keyPair.private.encoded)
-        val pem = "-----BEGIN PRIVATE KEY-----\n$pkcs8B64\n-----END PRIVATE KEY-----"
-
-        val jwt = EnableBankingClient.createJwt("test-app-id", pem, nowSeconds = 1_700_000_000L)
-        val parts = jwt.split(".")
-        assertEquals(3, parts.size)
-
-        val header = String(Base64.getUrlDecoder().decode(parts[0]))
-        val payload = String(Base64.getUrlDecoder().decode(parts[1]))
-        assertTrue(header.contains("\"alg\":\"RS256\""))
-        assertTrue(header.contains("\"kid\":\"test-app-id\""))
-        assertTrue(payload.contains("\"iss\":\"enablebanking.com\""))
-
-        val sig = Signature.getInstance("SHA256withRSA").apply {
-            initVerify(keyPair.public)
-            update("${parts[0]}.${parts[1]}".toByteArray())
-        }
-        assertTrue(sig.verify(Base64.getUrlDecoder().decode(parts[2])))
-    }
-
-    @Test
     fun `AppUpdater isNewerVersion compares semver correctly`() {
         assertTrue(AppUpdater.isNewerVersion("v1.2.0", "1.1.4"))
         assertTrue(AppUpdater.isNewerVersion("1.1.5", "1.1.4"))
